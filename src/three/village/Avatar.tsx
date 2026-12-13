@@ -86,6 +86,7 @@ type AvatarProps = {
   votes?: number
   showVotes?: boolean
   isMayor?: boolean
+  revived?: boolean
 }
 
 export function Avatar({
@@ -112,8 +113,10 @@ export function Avatar({
   votes = 0,
   showVotes = false,
   isMayor = false,
+  revived = false,
 }: AvatarProps) {
   const lang = useLang()
+  const aliveNow = player.is_alive || revived
   const group = useRef<THREE.Group>(null)
   const body = useRef<THREE.Group>(null)
   const label = useRef<THREE.Group>(null)
@@ -163,12 +166,12 @@ export function Avatar({
     const element = gl.domElement
     // First-person and picking are mouse-look modes: the OS cursor would only
     // fight the crosshair, so it hides over the 3D view and returns over the HUD.
-    const hide = !paused && (aiming || (cameraSettings.mode === 'first' && player.is_alive))
+    const hide = !paused && (aiming || (cameraSettings.mode === 'first' && aliveNow))
     element.style.cursor = hide ? 'none' : ''
     return () => {
       element.style.cursor = ''
     }
-  }, [isLocal, aiming, paused, cameraSettings.mode, gl, player.is_alive])
+  }, [isLocal, aiming, paused, cameraSettings.mode, gl, aliveNow])
 
   const character = useMemo(
     () => characterLookFor(player.user_id, player.character),
@@ -254,7 +257,7 @@ export function Avatar({
         )
       }
     }
-    const mouseLook = aiming || (cameraSettings.mode === 'first' && player.is_alive)
+    const mouseLook = aiming || (cameraSettings.mode === 'first' && aliveNow)
     const down = (event: PointerEvent) => {
       if (event.button !== 0) return
       if (mouseLook) return
@@ -327,7 +330,7 @@ export function Avatar({
     cameraSettings.sensitivity,
     cameraSettings.invertY,
     cameraSettings.mode,
-    player.is_alive,
+    aliveNow,
   ])
 
   useEffect(() => {
@@ -402,7 +405,7 @@ export function Avatar({
     const elapsed = state.clock.elapsedTime
     // Seated play runs first-person; look direction drives the body as well.
     const lookFirst =
-      cameraSettings.mode === 'first' && player.is_alive && !cine.current.active
+      cameraSettings.mode === 'first' && aliveNow && !cine.current.active
     let moving = false
     let running = false
     let crouching = false
@@ -490,7 +493,7 @@ export function Avatar({
       cameraGoal.y = Math.max(0.55, cameraGoal.y)
       const take = cine.current
       const firstPerson =
-        cameraSettings.mode === 'first' && !take.active && player.is_alive
+        cameraSettings.mode === 'first' && !take.active && aliveNow
       if (body.current) body.current.visible = !firstPerson
       const persp = cameraTarget as THREE.PerspectiveCamera
       if (take.active) {
@@ -587,7 +590,7 @@ export function Avatar({
       node.rotation.y = dampAngle(node.rotation.y, targetYaw.current, 8, delta)
     }
 
-    const alive = player.is_alive
+    const alive = aliveNow
     idleTime.current = moving ? 0 : idleTime.current + delta
     if (!alive && deathAt.current === 0) deathAt.current = elapsed
     if (alive) deathAt.current = 0
@@ -701,7 +704,7 @@ export function Avatar({
     }
   })
 
-  const alive = player.is_alive
+  const alive = aliveNow
   const ghostColor = '#59616a'
 
   return (
@@ -808,7 +811,7 @@ export function Avatar({
       {worldFx && <WorldFx key={worldFx.key} event={worldFx} />}
 
       <group ref={label}>
-        {!(isLocal && cameraSettings.mode === 'first' && player.is_alive) && (
+        {!(isLocal && cameraSettings.mode === 'first' && aliveNow) && (
         <Html
           position={[0, model.nameY, 0]}
           center

@@ -229,6 +229,7 @@ export function VillageScene({
                 votes={voteCounts[player.user_id] ?? 0}
                 showVotes={showVotes}
                 isMayor={mayorId === player.user_id}
+                revived={phase === 'ended'}
               />
             )
           })}

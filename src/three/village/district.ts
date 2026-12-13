@@ -194,12 +194,74 @@ export const BUSHES = [12, 72, 132, 192, 252, 312].map((angle, index) =>
   districtPolar(angle + (index % 2) * 4, 33.9 + (index % 3) * 0.6),
 )
 
-// --- The wilds beyond the palisade (playable ring out to ~96m) -------------
+// --- The wilds beyond the palisade (playable ring out to ~120m) ------------
+
+export type CottageSpec = { x: number; z: number; yaw: number; scale?: number }
 
 export const FARMS = [
   { ...districtPolar(46, 47), yaw: 46 * DEG + Math.PI },
   { ...districtPolar(106, 50), yaw: 106 * DEG + Math.PI },
   { ...districtPolar(226, 48), yaw: 226 * DEG + Math.PI },
+]
+
+// Outlying hamlets gathered along the six wild roads. Bigger farmsteads sit
+// further out so the empty ring between village and forest feels inhabited.
+export const WILD_HOUSES: CottageSpec[] = [
+  // north road
+  { ...districtPolar(352, 68), yaw: 352 * DEG + Math.PI, scale: 1.05 },
+  { ...districtPolar(8, 68), yaw: 8 * DEG + Math.PI, scale: 1.0 },
+  { ...districtPolar(4, 88), yaw: 4 * DEG + Math.PI, scale: 1.25 },
+  // north-east road
+  { ...districtPolar(50, 70), yaw: 50 * DEG + Math.PI, scale: 1.1 },
+  { ...districtPolar(68, 68), yaw: 68 * DEG + Math.PI, scale: 1.0 },
+  { ...districtPolar(64, 88), yaw: 64 * DEG + Math.PI, scale: 1.2 },
+  // south-east road
+  { ...districtPolar(110, 74), yaw: 110 * DEG + Math.PI, scale: 1.0 },
+  { ...districtPolar(128, 72), yaw: 128 * DEG + Math.PI, scale: 1.1 },
+  // south road
+  { ...districtPolar(172, 66), yaw: 172 * DEG + Math.PI, scale: 1.0 },
+  { ...districtPolar(188, 70), yaw: 188 * DEG + Math.PI, scale: 1.05 },
+  { ...districtPolar(176, 86), yaw: 176 * DEG + Math.PI, scale: 1.25 },
+  // south-west road
+  { ...districtPolar(232, 70), yaw: 232 * DEG + Math.PI, scale: 1.0 },
+  { ...districtPolar(248, 68), yaw: 248 * DEG + Math.PI, scale: 1.1 },
+  { ...districtPolar(244, 86), yaw: 244 * DEG + Math.PI, scale: 1.2 },
+  // west road
+  { ...districtPolar(292, 64), yaw: 292 * DEG + Math.PI, scale: 1.0 },
+  { ...districtPolar(304, 78), yaw: 304 * DEG + Math.PI, scale: 1.05 },
+]
+
+// Backyard fences close each hamlet pair without blocking the road side.
+export const WILD_FENCES: FenceSpec[] = [
+  { ...districtPolar(2, 72), yaw: 2 * DEG, length: 9 },
+  { ...districtPolar(58, 74), yaw: 58 * DEG, length: 9 },
+  { ...districtPolar(118, 77), yaw: 118 * DEG, length: 8 },
+  { ...districtPolar(180, 74), yaw: 180 * DEG, length: 9 },
+  { ...districtPolar(240, 74), yaw: 240 * DEG, length: 9 },
+  { ...districtPolar(298, 70), yaw: 298 * DEG, length: 8 },
+]
+
+export const WILD_WELLS = [
+  { ...districtPolar(350, 64.5), scale: 1 },
+  { ...districtPolar(238, 64.5), scale: 0.9 },
+]
+
+export const HAYSTACKS = [
+  { ...districtPolar(38, 61), scale: 1.1 },
+  { ...districtPolar(52, 63), scale: 0.9 },
+  { ...districtPolar(98, 63), scale: 1.0 },
+  { ...districtPolar(112, 60), scale: 1.2 },
+  { ...districtPolar(220, 62), scale: 1.0 },
+  { ...districtPolar(232, 59), scale: 0.85 },
+  { ...districtPolar(2, 80), scale: 1.15 },
+  { ...districtPolar(178, 80), scale: 1.05 },
+]
+
+export const WILD_SHEDS = [
+  { ...districtPolar(44, 61), yaw: 44 * DEG + Math.PI },
+  { ...districtPolar(104, 64), yaw: 104 * DEG + Math.PI },
+  { ...districtPolar(208, 58), yaw: 208 * DEG + Math.PI },
+  { ...districtPolar(4, 81), yaw: 4 * DEG + Math.PI },
 ]
 
 export const WILD_LAKE = { ...districtPolar(318, 68), radius: 13.5 }
@@ -256,6 +318,30 @@ export const DISTRICT_OBB: DistrictObb[] = [
     halfX: 1.75,
     halfZ: 1.45,
   })),
+  ...WILD_HOUSES.map((house) => {
+    const scale = house.scale ?? 1
+    return {
+      x: house.x,
+      z: house.z,
+      yaw: house.yaw,
+      halfX: 1.75 * scale,
+      halfZ: 1.45 * scale,
+    }
+  }),
+  ...WILD_FENCES.map((fence) => ({
+    x: fence.x,
+    z: fence.z,
+    yaw: fence.yaw,
+    halfX: fence.length / 2 + 0.15,
+    halfZ: 0.22,
+  })),
+  ...WILD_SHEDS.map((shed) => ({
+    x: shed.x,
+    z: shed.z,
+    yaw: shed.yaw,
+    halfX: 2.15,
+    halfZ: 1.45,
+  })),
 ]
 
 export const DISTRICT_CIRCLES: DistrictCircle[] = [
@@ -278,6 +364,8 @@ export const DISTRICT_CIRCLES: DistrictCircle[] = [
   ...TREES.map((tree) => ({ x: tree.x, z: tree.z, radius: 0.45 })),
   { x: WILD_LAKE.x, z: WILD_LAKE.z, radius: WILD_LAKE.radius + 0.5 },
   ...STONES.map((stone) => ({ x: stone.x, z: stone.z, radius: 0.8 })),
+  ...WILD_WELLS.map((well) => ({ x: well.x, z: well.z, radius: 1.35 * well.scale })),
+  ...HAYSTACKS.map((stack) => ({ x: stack.x, z: stack.z, radius: 1.15 * stack.scale })),
 ]
 
 export const CAMERA_OBSTACLES: DistrictCircle[] = [
@@ -292,5 +380,13 @@ export const CAMERA_OBSTACLES: DistrictCircle[] = [
   { x: SHRINE.x, z: SHRINE.z, radius: 1.3 },
   ...COTTAGES.map((cottage) => ({ x: cottage.x, z: cottage.z, radius: 2.4 })),
   ...FARMS.map((farm) => ({ x: farm.x, z: farm.z, radius: 2.4 })),
+  ...WILD_HOUSES.map((house) => ({
+    x: house.x,
+    z: house.z,
+    radius: 2.4 * (house.scale ?? 1),
+  })),
+  ...WILD_WELLS.map((well) => ({ x: well.x, z: well.z, radius: 1.9 * well.scale })),
+  ...HAYSTACKS.map((stack) => ({ x: stack.x, z: stack.z, radius: 1.6 * stack.scale })),
+  ...WILD_SHEDS.map((shed) => ({ x: shed.x, z: shed.z, radius: 2.5 })),
   { x: WILD_LAKE.x, z: WILD_LAKE.z, radius: WILD_LAKE.radius + 1.2 },
 ]

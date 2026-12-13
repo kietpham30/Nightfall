@@ -16,6 +16,7 @@ import {
   GATE_ANGLES,
   GATE_PATH,
   GRAVES,
+  HAYSTACKS,
   HUTS,
   LUMBER,
   MARKET_BARRELS,
@@ -33,7 +34,11 @@ import {
   STONE_CIRCLE,
   STONES,
   TREES,
+  WILD_FENCES,
+  WILD_HOUSES,
   WILD_LAKE,
+  WILD_SHEDS,
+  WILD_WELLS,
   districtPolar,
   type FenceSpec,
   type HutSpec,
@@ -67,12 +72,17 @@ const WATER = new THREE.MeshStandardMaterial({
 })
 const SOIL = flat('#5a4a34')
 const CROP = flat('#68713d')
+const HAY = flat('#8f7a42')
 const HILL = flat('#2b382a')
 const MOUNTAIN = flat('#434d5d')
 const MOUNTAIN_FAR = flat('#4f5a6b')
 
 const DEG = Math.PI / 180
 
+const WILD_ROAD_LANTERNS = GATE_ANGLES.flatMap((gate) => [
+  districtPolar(gate - 4, 46),
+  districtPolar(gate + 4, 82),
+])
 
 const HUT = { w: 4.4, d: 3.4, h: 2.25, rise: 1.35 }
 const ROOF_SLOPE = Math.atan2(HUT.rise, HUT.d / 2 + 0.35)
@@ -454,7 +464,17 @@ function Forge({ windowMaterial }: { windowMaterial: THREE.Material }) {
   )
 }
 
-function Lantern({ x, z, bulbMaterial }: { x: number; z: number; bulbMaterial: THREE.Material }) {
+function Lantern({
+  x,
+  z,
+  bulbMaterial,
+  glow = true,
+}: {
+  x: number
+  z: number
+  bulbMaterial: THREE.Material
+  glow?: boolean
+}) {
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 1.15, 0]} castShadow material={WOOD_DARK}>
@@ -466,14 +486,16 @@ function Lantern({ x, z, bulbMaterial }: { x: number; z: number; bulbMaterial: T
       <mesh position={[0, 2.54, 0]} material={WOOD_DARK}>
         <coneGeometry args={[0.17, 0.16, 6]} />
       </mesh>
-      <pointLight
-        position={[0, 2.2, 0]}
-        color="#ffb066"
-        intensity={14}
-        distance={19}
-        decay={1.8}
-        castShadow={false}
-      />
+      {glow && (
+        <pointLight
+          position={[0, 2.2, 0]}
+          color="#ffb066"
+          intensity={14}
+          distance={19}
+          decay={1.8}
+          castShadow={false}
+        />
+      )}
     </group>
   )
 }
@@ -494,23 +516,136 @@ function Conifer({ x, z, scale }: { x: number; z: number; scale: number }) {
   )
 }
 
-function Cottage({ x, z, yaw, windowMaterial }: { x: number; z: number; yaw: number; windowMaterial: THREE.Material }) {
+function Cottage({
+  x,
+  z,
+  yaw,
+  windowMaterial,
+  scale = 1,
+}: {
+  x: number
+  z: number
+  yaw: number
+  windowMaterial: THREE.Material
+  scale?: number
+}) {
   return (
-    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
-      <mesh position={[0, 1.1, 0]} castShadow material={PLASTER}>
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]} scale={scale}>
+      <mesh position={[0, 0.22, 0]} castShadow receiveShadow material={STONE_DARK}>
+        <boxGeometry args={[3.5, 0.44, 2.9]} />
+      </mesh>
+      <mesh position={[0, 1.3, 0]} castShadow receiveShadow material={PLASTER}>
         <boxGeometry args={[3.2, 2.2, 2.6]} />
       </mesh>
+      {[-1.48, 1.48].flatMap((px) =>
+        [-1.18, 1.18].map((pz) => (
+          <mesh key={`${px}:${pz}`} position={[px, 1.3, pz]} material={WOOD_DARK}>
+            <boxGeometry args={[0.14, 2.2, 0.14]} />
+          </mesh>
+        )),
+      )}
       <mesh position={[0, 2.55, 0.72]} rotation={[0.62, 0, 0]} castShadow material={THATCH}>
         <boxGeometry args={[3.6, 0.12, 2.2]} />
       </mesh>
       <mesh position={[0, 2.55, -0.72]} rotation={[-0.62, 0, 0]} castShadow material={THATCH}>
         <boxGeometry args={[3.6, 0.12, 2.2]} />
       </mesh>
-      <mesh position={[0, 1.35, 1.33]} material={windowMaterial}>
-        <planeGeometry args={[0.55, 0.5]} />
+      <mesh position={[0, 3.22, 0]} material={WOOD_DARK}>
+        <boxGeometry args={[3.7, 0.1, 0.14]} />
       </mesh>
-      <mesh position={[0, 0.85, 1.32]} material={WOOD_DARK}>
-        <boxGeometry args={[0.8, 1.3, 0.08]} />
+      <mesh position={[-1.02, 3.1, -0.55]} castShadow material={STONE}>
+        <boxGeometry args={[0.44, 1.5, 0.44]} />
+      </mesh>
+      <mesh position={[0.92, 1.35, 1.33]} material={windowMaterial}>
+        <planeGeometry args={[0.5, 0.5]} />
+      </mesh>
+      {[-1.31, 1.31].map((px) => (
+        <mesh key={`shutter-${px}`} position={[px, 1.35, 1.34]} material={WOOD_DARK}>
+          <boxGeometry args={[0.18, 0.54, 0.06]} />
+        </mesh>
+      ))}
+      <mesh position={[-1.65, 1.35, 0]} rotation={[0, Math.PI / 2, 0]} material={windowMaterial}>
+        <planeGeometry args={[0.46, 0.44]} />
+      </mesh>
+      <mesh position={[-0.35, 0.88, 1.32]} material={WOOD_DARK}>
+        <boxGeometry args={[0.85, 1.34, 0.09]} />
+      </mesh>
+      <mesh position={[-0.35, 1.62, 1.32]} material={WOOD}>
+        <boxGeometry args={[1.0, 0.14, 0.1]} />
+      </mesh>
+      <mesh position={[-0.78, 1.95, 1.55]} material={WOOD_DARK}>
+        <boxGeometry args={[0.09, 0.66, 0.09]} />
+      </mesh>
+      <mesh position={[0.08, 1.95, 1.55]} material={WOOD_DARK}>
+        <boxGeometry args={[0.09, 0.66, 0.09]} />
+      </mesh>
+      <mesh position={[-0.35, 2.26, 1.58]} rotation={[0.18, 0, 0]} castShadow material={THATCH}>
+        <boxGeometry args={[1.35, 0.09, 0.68]} />
+      </mesh>
+      <mesh position={[0.95, 1.03, 1.4]} material={WOOD}>
+        <boxGeometry args={[0.7, 0.16, 0.2]} />
+      </mesh>
+      {[-0.2, 0, 0.2].map((offset) => (
+        <mesh key={`flower-${offset}`} position={[0.95 + offset, 1.15, 1.42]} material={LEAF}>
+          <dodecahedronGeometry args={[0.1, 0]} />
+        </mesh>
+      ))}
+      {[0.22, 0.42, 0.62].map((height, index) => (
+        <mesh
+          key={`log-${height}`}
+          position={[-2.0, height, 0.55 + index * 0.02]}
+          rotation={[0, 0.12, Math.PI / 2]}
+          castShadow
+          material={WOOD_DARK}
+        >
+          <cylinderGeometry args={[0.13, 0.13, 0.9, 6]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Haystack({ x, z, scale = 1 }: { x: number; z: number; scale?: number }) {
+  return (
+    <group position={[x, 0, z]} scale={scale}>
+      <mesh position={[0, 0.5, 0]} castShadow receiveShadow material={HAY}>
+        <cylinderGeometry args={[1.05, 1.15, 1.0, 9]} />
+      </mesh>
+      <mesh position={[0, 1.55, 0]} castShadow material={HAY}>
+        <coneGeometry args={[1.08, 1.3, 9]} />
+      </mesh>
+      <mesh position={[0, 2.25, 0]} material={WOOD_DARK}>
+        <cylinderGeometry args={[0.04, 0.05, 0.5, 4]} />
+      </mesh>
+    </group>
+  )
+}
+
+function WildWell({ x, z, scale = 1 }: { x: number; z: number; scale?: number }) {
+  return (
+    <group position={[x, 0, z]} scale={scale}>
+      <mesh position={[0, 0.42, 0]} castShadow receiveShadow material={STONE}>
+        <cylinderGeometry args={[1.15, 1.25, 0.85, 12]} />
+      </mesh>
+      <mesh position={[0, 0.86, 0]} rotation={[-Math.PI / 2, 0, 0]} material={WATER}>
+        <circleGeometry args={[0.92, 16]} />
+      </mesh>
+      {[-0.92, 0.92].map((px) => (
+        <mesh key={px} position={[px, 1.45, 0]} castShadow material={WOOD_DARK}>
+          <boxGeometry args={[0.14, 2.0, 0.14]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 2.45, 0]} rotation={[0.62, 0, 0]} castShadow material={THATCH}>
+        <boxGeometry args={[2.4, 0.1, 1.15]} />
+      </mesh>
+      <mesh position={[0, 2.45, 0]} rotation={[-0.62, 0, 0]} castShadow material={THATCH}>
+        <boxGeometry args={[2.4, 0.1, 1.15]} />
+      </mesh>
+      <mesh position={[0, 1.9, 0]} material={WOOD}>
+        <cylinderGeometry args={[0.06, 0.06, 1.8, 6]} />
+      </mesh>
+      <mesh position={[0.15, 1.3, 0]} material={WOOD}>
+        <boxGeometry args={[0.26, 0.22, 0.22]} />
       </mesh>
     </group>
   )
@@ -554,7 +689,7 @@ function instances(
   return mesh
 }
 
-const WILD_ROAD_END = 132
+const WILD_ROAD_END = 152
 const FIELD_ANGLES = [42, 102, 162, 222, 282, 342]
 
 const FIELDS = FIELD_ANGLES.map((angle, index) => ({
@@ -600,7 +735,11 @@ function OuterWilds({
     const nearLandmark = (x: number, z: number, margin: number) =>
       Math.hypot(x - WILD_LAKE.x, z - WILD_LAKE.z) < WILD_LAKE.radius + margin ||
       Math.hypot(x - STONE_CIRCLE.x, z - STONE_CIRCLE.z) < STONE_CIRCLE.radius + margin ||
-      FARMS.some((farm) => Math.hypot(x - farm.x, z - farm.z) < 7 + margin)
+      FARMS.some((farm) => Math.hypot(x - farm.x, z - farm.z) < 7 + margin) ||
+      WILD_HOUSES.some((house) => Math.hypot(x - house.x, z - house.z) < 4.6 * (house.scale ?? 1) + margin) ||
+      WILD_SHEDS.some((shed) => Math.hypot(x - shed.x, z - shed.z) < 4 + margin) ||
+      WILD_WELLS.some((well) => Math.hypot(x - well.x, z - well.z) < 2.4 + margin) ||
+      HAYSTACKS.some((stack) => Math.hypot(x - stack.x, z - stack.z) < 2 + margin)
     const scatter = (
       count: number,
       inner: number,
@@ -630,20 +769,20 @@ function OuterWilds({
     }
 
     const broadleaf = scatter(
-      64,
-      42,
       92,
-      (x, z) => !nearGate(x, z, 6, 40) && !nearField(x, z, 1.6) && !nearLandmark(x, z, 1.5),
+      42,
+      106,
+      (x, z) => !nearGate(x, z, 6, 40) && !nearField(x, z, 1.6) && !nearLandmark(x, z, 2),
       0.9,
-      1.7,
+      1.8,
     )
     const rocks = scatter(
-      42,
+      58,
       40,
-      92,
-      (x, z) => !nearGate(x, z, 4, 40) && !nearField(x, z, 1) && !nearLandmark(x, z, 0.5),
+      110,
+      (x, z) => !nearGate(x, z, 4, 40) && !nearField(x, z, 1) && !nearLandmark(x, z, 1),
       0.45,
-      1.5,
+      1.6,
     )
     const shore: Placement[] = Array.from({ length: 10 }, (_, index) => {
       const angle = (index / 10) * Math.PI * 2 + 0.3
@@ -677,10 +816,10 @@ function OuterWilds({
 
     const conifers: Placement[] = []
     const bands = [
-      { inner: 102, outer: 114, count: 150, min: 1.4, max: 2.2, corridor: true },
-      { inner: 116, outer: 131, count: 100, min: 1.9, max: 2.9, corridor: true },
-      { inner: 134, outer: 164, count: 80, min: 2.4, max: 3.6, corridor: false },
-      { inner: 168, outer: 196, count: 60, min: 2.6, max: 4.0, corridor: false },
+      { inner: 124, outer: 137, count: 170, min: 1.4, max: 2.2, corridor: true },
+      { inner: 139, outer: 154, count: 120, min: 1.9, max: 2.9, corridor: true },
+      { inner: 157, outer: 186, count: 90, min: 2.4, max: 3.6, corridor: false },
+      { inner: 190, outer: 218, count: 70, min: 2.6, max: 4.0, corridor: false },
     ]
     for (const band of bands) {
       for (let index = 0; index < band.count; index += 1) {
@@ -688,7 +827,7 @@ function OuterWilds({
         const radius = band.inner + random() * (band.outer - band.inner)
         const x = Math.sin(angle) * radius
         const z = Math.cos(angle) * radius
-        if (band.corridor && nearGate(x, z, 2.4, 100)) continue
+        if (band.corridor && nearGate(x, z, 2.4, 122)) continue
         conifers.push({
           x,
           z,
@@ -794,6 +933,28 @@ function OuterWilds({
           yaw={farm.yaw}
           windowMaterial={windowMaterial}
         />
+      ))}
+      {WILD_HOUSES.map((house, index) => (
+        <Cottage
+          key={`wild-house-${index}`}
+          x={house.x}
+          z={house.z}
+          yaw={house.yaw}
+          scale={house.scale}
+          windowMaterial={windowMaterial}
+        />
+      ))}
+      {WILD_FENCES.map((fence, index) => (
+        <Fence key={`wild-fence-${index}`} spec={fence} />
+      ))}
+      {WILD_SHEDS.map((shed, index) => (
+        <LeanTo key={`wild-shed-${index}`} x={shed.x} z={shed.z} yaw={shed.yaw} />
+      ))}
+      {HAYSTACKS.map((stack, index) => (
+        <Haystack key={`hay-${index}`} x={stack.x} z={stack.z} scale={stack.scale} />
+      ))}
+      {WILD_WELLS.map((well, index) => (
+        <WildWell key={`wild-well-${index}`} x={well.x} z={well.z} scale={well.scale} />
       ))}
 
       <mesh
@@ -1016,6 +1177,15 @@ export function OuterDistrict({
 
       {OUTER_LANTERNS.map((lantern, index) => (
         <Lantern key={`lantern-${index}`} x={lantern.x} z={lantern.z} bulbMaterial={bulbMaterial} />
+      ))}
+      {WILD_ROAD_LANTERNS.map((lantern, index) => (
+        <Lantern
+          key={`wild-lantern-${index}`}
+          x={lantern.x}
+          z={lantern.z}
+          bulbMaterial={bulbMaterial}
+          glow={index % 3 === 1}
+        />
       ))}
       {TREES.map((tree, index) => (
         <Conifer key={`tree-${index}`} x={tree.x} z={tree.z} scale={tree.scale} />
