@@ -12,6 +12,16 @@ import {
 
 export type CharacterAnimState = { action: CharacterAction; speed: number; crouch?: number }
 
+// Real cadence targets (seconds per full two-step cycle). Clip durations vary
+// wildly between rig families, so playback is derived from these instead of a
+// raw speed multiplier.
+const WALK_CADENCE = 0.94
+const RUN_CADENCE = 0.62
+const WALK_REF = 3.4
+const RUN_REF = 6.4
+const isLocomotion = (action: CharacterAction | null) =>
+  action === 'walk' || action === 'run'
+
 // The three rig families bend the spine around different local axes.
 const STOOP_RIG: Partial<Record<CharacterKind, 'ue' | 'mixamo' | 'wolf'>> = {
   dwarf: 'mixamo',
@@ -48,6 +58,7 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
   const groupRef = useRef<THREE.Group>(null)
   const current = useRef<CharacterAction | null>(null)
   const crouch = useRef(0)
+  const timeScale = useRef(1)
   const stoopScratch = useMemo(() => ({ euler: new THREE.Euler(), quat: new THREE.Quaternion() }), [])
 
   const { root, mixer, actions, stoopBones, stoopAxis, stoopStep } = useMemo(() => {
@@ -145,7 +156,22 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
       const next = actions.get(wanted)
       const previous = current.current ? actions.get(current.current) : null
       if (next) {
-        next.reset()
+        if (
+          previous &&
+          previous !== next &&
+          isLocomotion(wanted) &&
+          isLocomotion(current.current)
+        ) {
+          // Keep the stride phase when blending walk into run (and back) so
+          // the feet never jump to the wrong half of the cycle.
+          const previousDuration = previous.getClip().duration
+          const phase =
+            previousDuration > 0 ? (previous.time % previousDuration) / previousDuration : 0
+          next.reset()
+          next.time = phase * next.getClip().duration
+        } else {
+          next.reset()
+        }
         if (wanted === 'death' || wanted === 'point') {
           next.setLoop(THREE.LoopOnce, 1)
           next.clampWhenFinished = true
@@ -153,21 +179,25 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
           next.setLoop(THREE.LoopRepeat, Infinity)
           next.clampWhenFinished = false
         }
-        next.fadeIn(0.22).play()
-        if (previous && previous !== next) previous.fadeOut(0.22)
+        next.fadeIn(0.24).play()
+        if (previous && previous !== next) previous.fadeOut(0.24)
         current.current = wanted
       }
     }
     const active = current.current ? actions.get(current.current) : null
     if (active) {
       const speed = state.current?.speed ?? 0
-      const timeScale =
-        current.current === 'walk'
-          ? THREE.MathUtils.clamp(speed / 2, 1.15, 2.6)
-          : current.current === 'run'
-            ? THREE.MathUtils.clamp(speed / 3.2, 1.15, 2.5)
-            : 1
-      active.setEffectiveTimeScale(timeScale)
+      const duration = active.getClip().duration || 1
+      let goal = 1
+      if (current.current === 'walk') {
+        goal =
+          (duration / WALK_CADENCE) * THREE.MathUtils.clamp(speed / WALK_REF, 0.72, 1.15)
+      } else if (current.current === 'run') {
+        goal =
+          (duration / RUN_CADENCE) * THREE.MathUtils.clamp(speed / RUN_REF, 0.8, 1.15)
+      }
+      timeScale.current = THREE.MathUtils.damp(timeScale.current, goal, 8, delta)
+      active.setEffectiveTimeScale(timeScale.current)
     }
     mixer.update(delta)
     const targetCrouch = state.current?.crouch ?? 0

@@ -24,9 +24,9 @@ import type {
   WorldFxEvent,
 } from './types'
 
-const WALK_SPEED = 4.2
-const RUN_SPEED = 7.4
-const CROUCH_SPEED = 2.4
+const WALK_SPEED = 3.4
+const RUN_SPEED = 6.4
+const CROUCH_SPEED = 2.2
 const JUMP_SPEED = 4.6
 const GRAVITY = 12
 const CROUCH_EYE = 0.3
@@ -140,6 +140,9 @@ export function Avatar({
   const firstFrame = useRef(true)
   const target = useRef(new THREE.Vector3(position.x, 0, position.z))
   const targetYaw = useRef(position.yaw)
+  const moveSpeed = useRef(0)
+  const remoteSpeed = useRef(0)
+  const moveDir = useRef({ x: 0, z: 1 })
   const focusPoint = useMemo(() => new THREE.Vector3(), [])
   const cameraGoal = useMemo(() => new THREE.Vector3(), [])
   const cameraRig = useRef({
@@ -435,14 +438,30 @@ export function Avatar({
         const length = Math.hypot(dx, dz) || 1
         dx /= length
         dz /= length
+        moveDir.current.x = dx
+        moveDir.current.z = dz
+        const face = Math.atan2(dx, dz)
+        const offAxis = Math.atan2(
+          Math.sin(face - node.rotation.y),
+          Math.cos(face - node.rotation.y),
+        )
+        node.rotation.y = dampAngle(node.rotation.y, face, 9, delta)
+        // Sharp direction changes pivot first, then build speed, so the legs
+        // never skate sideways at full pace.
+        const align = Math.max(0, Math.cos(offAxis))
         const speed = crouching ? CROUCH_SPEED : running ? RUN_SPEED : WALK_SPEED
+        const goal = speed * (0.3 + 0.7 * align * align)
+        moveSpeed.current = THREE.MathUtils.damp(moveSpeed.current, goal, 9, delta)
+      } else {
+        moveSpeed.current = THREE.MathUtils.damp(moveSpeed.current, 0, 14, delta)
+      }
+      if (moveSpeed.current > 0.03) {
         const next = resolvePosition(
-          node.position.x + dx * speed * delta,
-          node.position.z + dz * speed * delta,
+          node.position.x + moveDir.current.x * moveSpeed.current * delta,
+          node.position.z + moveDir.current.z * moveSpeed.current * delta,
           mapKey,
         )
         node.position.set(next.x, 0, next.z)
-        node.rotation.y = dampAngle(node.rotation.y, Math.atan2(dx, dz), 12, delta)
       }
 
       if (locked) {
@@ -564,7 +583,7 @@ export function Avatar({
 
       if (onMove) {
         sendClock.current += delta
-        const interval = moving ? BROADCAST_INTERVAL : lookFirst ? 0.5 : 1.2
+        const interval = moving || moveSpeed.current > 0.1 ? BROADCAST_INTERVAL : lookFirst ? 0.5 : 1.2
         if (sendClock.current >= interval) {
           sendClock.current = 0
           const yaw = node.rotation.y
@@ -589,11 +608,16 @@ export function Avatar({
     } else {
       const dx = target.current.x - node.position.x
       const dz = target.current.z - node.position.z
-      moving = Math.hypot(dx, dz) > 0.05
+      const step = Math.hypot(dx, dz)
+      moving = step > 0.01
       const smoothing = 1 - Math.pow(0.001, delta)
       node.position.x += dx * smoothing
       node.position.z += dz * smoothing
       node.rotation.y = dampAngle(node.rotation.y, targetYaw.current, 8, delta)
+      remoteSpeed.current = moving
+        ? Math.min(RUN_SPEED, (step * smoothing) / Math.max(delta, 1 / 240))
+        : 0
+      running = remoteSpeed.current > (WALK_SPEED + RUN_SPEED) / 2
     }
 
     const alive = aliveNow
@@ -617,25 +641,22 @@ export function Avatar({
       body.current.position.y += (lift - body.current.position.y) * (1 - Math.exp(-10 * delta))
     }
     if (label.current) label.current.position.y = body.current?.position.y ?? 0
+    // Keep the walk cycle while momentum bleeds off so a stop does not snap to
+    // an idle pose in the middle of a stride.
+    const locomotion = moving || moveSpeed.current > 0.3
     const action: CharacterAction = !alive
       ? 'death'
       : seated
         ? pointing
           ? 'point'
           : 'sit'
-        : moving
+        : locomotion
           ? running
             ? 'run'
             : 'walk'
           : 'idle'
     animState.current.action = action
-    animState.current.speed = moving
-      ? crouching
-        ? CROUCH_SPEED
-        : running
-          ? RUN_SPEED
-          : WALK_SPEED
-      : 0
+    animState.current.speed = isLocal ? moveSpeed.current : remoteSpeed.current
     animState.current.crouch = crouching ? 1 : 0
     modelHidden.current = !alive && deadFor > 2.3
     if (ghost.current) ghost.current.visible = !alive && deadFor > 1.3
@@ -679,13 +700,7 @@ export function Avatar({
           effective: cameraRig.current.effective,
         }
         debug.__villageAnim = {
-          speed: moving
-            ? crouching
-              ? CROUCH_SPEED
-              : running
-                ? RUN_SPEED
-                : WALK_SPEED
-            : 0,
+          speed: Number(moveSpeed.current.toFixed(2)),
           running,
           crouching,
           sitting: seated,
