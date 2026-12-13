@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { LangToggle } from '../ui/LangToggle'
 
 export function AuthLayout({
   title,
@@ -21,6 +22,10 @@ export function AuthLayout({
         aria-hidden
         className="pointer-events-none absolute -bottom-40 right-0 h-80 w-80 rounded-full bg-crimson/10 blur-3xl"
       />
+
+      <div className="absolute right-4 top-4 z-10">
+        <LangToggle />
+      </div>
 
       <section className="relative w-full max-w-sm">
         <h1 className="text-center font-display text-4xl font-bold tracking-wide text-white">{title}</h1>

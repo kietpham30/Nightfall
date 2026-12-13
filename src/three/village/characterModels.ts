@@ -33,11 +33,12 @@ export function isCharacterChoice(value: unknown): value is CharacterChoice {
 
 export const CHARACTER_MODELS: Record<
   CharacterKind,
-  { path: string; label: string; height: number; nameY: number; focusY: number }
+  { path: string; label: string; labelVi: string; height: number; nameY: number; focusY: number }
 > = {
   dwarf: {
     path: '/models/dwarf.glb',
     label: 'Dwarf',
+    labelVi: 'Người lùn',
     height: 1.5,
     nameY: 1.85,
     focusY: 1.0,
@@ -45,6 +46,7 @@ export const CHARACTER_MODELS: Record<
   knight: {
     path: '/models/knight.glb',
     label: 'Knight',
+    labelVi: 'Hiệp sĩ',
     height: 1.88,
     nameY: 2.22,
     focusY: 1.3,
@@ -52,6 +54,7 @@ export const CHARACTER_MODELS: Record<
   wanderer: {
     path: '/models/wanderer.glb',
     label: 'Wanderer',
+    labelVi: 'Kẻ lang thang',
     height: 1.8,
     nameY: 2.14,
     focusY: 1.25,
@@ -59,6 +62,7 @@ export const CHARACTER_MODELS: Record<
   elf: {
     path: '/models/elf.glb',
     label: 'Elf',
+    labelVi: 'Tiên tộc',
     height: 1.82,
     nameY: 2.16,
     focusY: 1.27,
@@ -66,6 +70,7 @@ export const CHARACTER_MODELS: Record<
   sentinel: {
     path: '/models/sentinel.glb',
     label: 'Sentinel',
+    labelVi: 'Vệ binh',
     height: 1.95,
     nameY: 2.3,
     focusY: 1.35,
@@ -73,6 +78,7 @@ export const CHARACTER_MODELS: Record<
   maiden: {
     path: '/models/maiden.glb',
     label: 'Maiden',
+    labelVi: 'Thiếu nữ',
     height: 1.78,
     nameY: 2.12,
     focusY: 1.24,
@@ -80,6 +86,7 @@ export const CHARACTER_MODELS: Record<
   elf_maiden: {
     path: '/models/elf_maiden.glb',
     label: 'Elf Maiden',
+    labelVi: 'Tiên nữ',
     height: 1.78,
     nameY: 2.12,
     focusY: 1.24,
@@ -87,6 +94,7 @@ export const CHARACTER_MODELS: Record<
   werewolf: {
     path: '/models/werewolf.glb',
     label: 'Wolfkin',
+    labelVi: 'Người sói',
     height: 1.98,
     nameY: 2.38,
     focusY: 1.45,

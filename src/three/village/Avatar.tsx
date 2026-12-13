@@ -11,6 +11,7 @@ import {
 import { GltfCharacter, type CharacterAnimState } from './GltfCharacter'
 import { CAMERA_LIMITS, clipCameraBoom, resolvePosition } from './layout'
 import { CINEMATIC_DURATION, RoleCinematicFx } from './RoleCinematicFx'
+import { useLang } from '../../lib/lang'
 import { WorldFx } from './WorldFx'
 import type {
   CameraSettings,
@@ -76,6 +77,7 @@ type AvatarProps = {
   onMove?: (x: number, z: number, yaw: number) => void
   wolfForm?: boolean
   locked?: boolean
+  paused?: boolean
   selectable?: boolean
   selected?: boolean
   aimed?: boolean
@@ -101,6 +103,7 @@ export function Avatar({
   onMove,
   wolfForm = false,
   locked = false,
+  paused = false,
   selectable = false,
   selected = false,
   aimed = false,
@@ -110,6 +113,7 @@ export function Avatar({
   showVotes = false,
   isMayor = false,
 }: AvatarProps) {
+  const lang = useLang()
   const group = useRef<THREE.Group>(null)
   const body = useRef<THREE.Group>(null)
   const label = useRef<THREE.Group>(null)
@@ -159,12 +163,12 @@ export function Avatar({
     const element = gl.domElement
     // First-person and picking are mouse-look modes: the OS cursor would only
     // fight the crosshair, so it hides over the 3D view and returns over the HUD.
-    const hide = aiming || (cameraSettings.mode === 'first' && player.is_alive)
+    const hide = !paused && (aiming || (cameraSettings.mode === 'first' && player.is_alive))
     element.style.cursor = hide ? 'none' : ''
     return () => {
       element.style.cursor = ''
     }
-  }, [isLocal, aiming, cameraSettings.mode, gl, player.is_alive])
+  }, [isLocal, aiming, paused, cameraSettings.mode, gl, player.is_alive])
 
   const character = useMemo(
     () => characterLookFor(player.user_id, player.character),
@@ -186,6 +190,7 @@ export function Avatar({
   useEffect(() => {
     if (!isLocal) return
     const down = (event: KeyboardEvent) => {
+      if (paused) return
       const key = event.key.toLowerCase()
       if (
         key === 'w' ||
@@ -218,7 +223,11 @@ export function Avatar({
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', blur)
     }
-  }, [isLocal])
+  }, [isLocal, paused])
+
+  useEffect(() => {
+    if (paused) keys.current = {}
+  }, [paused])
 
   useEffect(() => {
     if (!isLocal) return
@@ -261,10 +270,11 @@ export function Avatar({
       rig.lastY = Number.NaN
     }
     const move = (event: PointerEvent) => {
+      if (paused) return
       // In look mode the camera tracks the mouse without holding a button, so
       // the left click stays free to seal the target under the crosshair.
       if (mouseLook) {
-        if (event.target !== element) return
+        if (document.pointerLockElement !== element && event.target !== element) return
         if (!Number.isFinite(rig.lastX)) {
           rig.lastX = event.clientX
           rig.lastY = event.clientY
@@ -313,6 +323,7 @@ export function Avatar({
     isLocal,
     gl,
     aiming,
+    paused,
     cameraSettings.sensitivity,
     cameraSettings.invertY,
     cameraSettings.mode,
@@ -398,7 +409,7 @@ export function Avatar({
 
     if (isLocal) {
       const pressed: Record<string, boolean> =
-        cine.current.active || locked ? {} : keys.current
+        cine.current.active || locked || paused ? {} : keys.current
       const inputX =
         (pressed.d || pressed.arrowright ? 1 : 0) - (pressed.a || pressed.arrowleft ? 1 : 0)
       const inputZ =
@@ -817,16 +828,22 @@ export function Avatar({
             />
             <span className="max-w-[9rem] truncate">{player.username}</span>
             {isSelf && (
-              <span className="text-[8px] tracking-[0.16em] text-gold/80 uppercase">You</span>
+              <span className="text-[8px] tracking-[0.16em] text-gold/80 uppercase">
+                {lang === 'vi' ? 'Bạn' : 'You'}
+              </span>
             )}
             {isMayor && (
-              <span className="text-[8px] tracking-[0.16em] text-gold/90 uppercase">Mayor</span>
+              <span className="text-[8px] tracking-[0.16em] text-gold/90 uppercase">
+                {lang === 'vi' ? 'Thị trưởng' : 'Mayor'}
+              </span>
             )}
             {player.is_bot && (
               <span className="text-[8px] tracking-[0.16em] text-moonlight/70 uppercase">AI</span>
             )}
             {!alive && (
-              <span className="text-[8px] tracking-[0.16em] text-white/35 uppercase">Fell</span>
+              <span className="text-[8px] tracking-[0.16em] text-white/35 uppercase">
+                {lang === 'vi' ? 'Tử trận' : 'Fell'}
+              </span>
             )}
           </div>
           {showVotes && votes > 0 && (
@@ -835,7 +852,7 @@ export function Avatar({
               className="flex items-center gap-1 rounded-full border border-gold/50 bg-gold/15 px-2 py-0.5 text-[10px] font-medium text-gold backdrop-blur"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-gold" />
-              {votes} {votes === 1 ? 'vote' : 'votes'}
+              {votes} {lang === 'vi' ? 'phiếu' : votes === 1 ? 'vote' : 'votes'}
             </div>
           )}
           {effect && (
@@ -846,7 +863,7 @@ export function Avatar({
                 color: effect.color,
               }}
             >
-              {effect.kind === 'pack' ? 'Pack · ' : ''}
+              {effect.kind === 'pack' ? (lang === 'vi' ? 'Bầy sói · ' : 'Pack · ') : ''}
               {effect.label}
             </div>
           )}

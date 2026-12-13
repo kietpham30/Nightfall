@@ -1,4 +1,5 @@
 import { errorMessage } from './errors'
+import { tr } from './lang'
 import { supabase } from './supabase'
 
 export type TimelineDeath = {
@@ -90,19 +91,28 @@ export async function getMatchTimeline(gameId: string): Promise<MatchTimeline> {
   return data as MatchTimeline
 }
 
-const timelineErrorMessages: Record<string, string> = {
-  not_authenticated: 'Please sign in again.',
-  game_not_found: 'This match no longer exists.',
-  not_a_player: 'Only the players of this match can read its chronicle.',
-  match_not_ended: 'This hunt is still unfolding — the chronicle opens once a winner is declared.',
-  timeline_not_found: 'No chronicle was recorded for this match.',
-  supabase_not_configured: 'Supabase is not configured.',
+const timelineErrorMessages: Record<string, [string, string]> = {
+  not_authenticated: ['Please sign in again.', 'Vui lòng đăng nhập lại.'],
+  game_not_found: ['This match no longer exists.', 'Ván đấu này không còn tồn tại.'],
+  not_a_player: [
+    'Only the players of this match can read its chronicle.',
+    'Chỉ người chơi trong ván này mới đọc được diễn biến.',
+  ],
+  match_not_ended: [
+    'This hunt is still unfolding — the chronicle opens once a winner is declared.',
+    'Ván săn vẫn đang diễn ra — diễn biến sẽ mở khi có người thắng.',
+  ],
+  timeline_not_found: [
+    'No chronicle was recorded for this match.',
+    'Không có diễn biến nào được ghi cho ván này.',
+  ],
+  supabase_not_configured: ['Supabase is not configured.', 'Supabase chưa được cấu hình.'],
 }
 
 export function mapTimelineError(error: unknown): string {
   const message = errorMessage(error)
   for (const [key, friendly] of Object.entries(timelineErrorMessages)) {
-    if (message.includes(key)) return friendly
+    if (message.includes(key)) return tr(friendly[0], friendly[1])
   }
   return message
 }

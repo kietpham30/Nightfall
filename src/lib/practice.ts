@@ -1,4 +1,5 @@
 import { errorMessage } from './errors'
+import { tr } from './lang'
 import { supabase } from './supabase'
 
 function client() {
@@ -26,20 +27,26 @@ export async function abandonPractice(gameId: string): Promise<void> {
   if (error) throw error
 }
 
-const practiceErrorMessages: Record<string, string> = {
-  not_authenticated: 'Please sign in again.',
-  invalid_practice_size: 'Practice tables hold between 4 and 10 souls.',
-  game_not_found: 'This practice hunt no longer exists.',
-  not_practice: 'That table is not a practice hunt.',
-  not_a_player: 'You are not seated at this table.',
-  not_host: 'Only the hunter who opened the table can close it.',
-  room_code_failed: 'Could not reserve a table. Try again.',
+const practiceErrorMessages: Record<string, [string, string]> = {
+  not_authenticated: ['Please sign in again.', 'Vui lòng đăng nhập lại.'],
+  invalid_practice_size: [
+    'Practice tables hold between 4 and 10 souls.',
+    'Bàn luyện tập chứa từ 4 đến 10 người.',
+  ],
+  game_not_found: ['This practice hunt no longer exists.', 'Ván luyện tập này không còn tồn tại.'],
+  not_practice: ['That table is not a practice hunt.', 'Bàn đó không phải ván luyện tập.'],
+  not_a_player: ['You are not seated at this table.', 'Bạn không ngồi tại bàn này.'],
+  not_host: [
+    'Only the hunter who opened the table can close it.',
+    'Chỉ người mở bàn mới có thể đóng bàn.',
+  ],
+  room_code_failed: ['Could not reserve a table. Try again.', 'Không thể giữ bàn. Hãy thử lại.'],
 }
 
 export function mapPracticeError(error: unknown): string {
   const message = errorMessage(error)
   for (const [key, friendly] of Object.entries(practiceErrorMessages)) {
-    if (message.includes(key)) return friendly
+    if (message.includes(key)) return tr(friendly[0], friendly[1])
   }
   return message
 }

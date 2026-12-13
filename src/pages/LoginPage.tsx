@@ -4,10 +4,12 @@ import { AuthLayout } from '../components/layout/AuthLayout'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { mapAuthError } from '../lib/authErrors'
+import { useT } from '../lib/lang'
 import { supabase } from '../lib/supabase'
 import { useAuthStore } from '../stores/authStore'
 
 export function LoginPage() {
+  const t = useT()
   const navigate = useNavigate()
   const session = useAuthStore((s) => s.session)
   const [email, setEmail] = useState('')
@@ -24,7 +26,7 @@ export function LoginPage() {
     setError(null)
 
     if (!supabase) {
-      setError('Supabase is not configured. Check your .env file.')
+      setError(t('Supabase is not configured. Check your .env file.', 'Supabase chưa được cấu hình. Hãy kiểm tra tệp .env.'))
       return
     }
 
@@ -44,20 +46,20 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      title="Welcome back"
-      subtitle="The village has been waiting."
+      title={t('Welcome back', 'Chào mừng trở lại')}
+      subtitle={t('The village has been waiting.', 'Ngôi làng vẫn đang chờ bạn.')}
       footer={
         <>
-          No account yet?{' '}
+          {t('No account yet?', 'Chưa có tài khoản?')}{' '}
           <Link to="/register" className="text-gold hover:underline">
-            Create one
+            {t('Create one', 'Tạo ngay')}
           </Link>
         </>
       }
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
         <Input
-          label="Email"
+          label={t('Email', 'Email')}
           type="email"
           autoComplete="email"
           required
@@ -66,7 +68,7 @@ export function LoginPage() {
           placeholder="you@example.com"
         />
         <Input
-          label="Password"
+          label={t('Password', 'Mật khẩu')}
           type="password"
           autoComplete="current-password"
           required
@@ -82,7 +84,7 @@ export function LoginPage() {
         )}
 
         <Button type="submit" loading={loading} className="mt-1 w-full">
-          Sign in
+          {t('Sign in', 'Đăng nhập')}
         </Button>
       </form>
     </AuthLayout>

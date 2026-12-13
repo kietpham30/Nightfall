@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { LangToggle } from '../components/ui/LangToggle'
 import { MoonLoader } from '../components/ui/MoonLoader'
+import { useT, tr } from '../lib/lang'
 import { mapOf } from '../lib/maps'
 import { FACTIONS, getRole } from '../lib/roles'
 import {
@@ -17,23 +19,39 @@ import {
 const AI_BADGE =
   'ml-1.5 rounded border border-moonlight/30 px-1 py-px text-[9px] tracking-[0.15em] text-moonlight/80 uppercase'
 
-const ACTION_VERB: Record<string, string> = {
-  kill: 'voted to kill',
-  override: 'overrode the hunt against',
-  silent_kill: 'silently marked',
-  inspect: 'read the aura of',
-  protect: 'raised a ward over',
-  heal: 'gave the draught to',
-  poison: 'slipped poison to',
-  curse: 'laid a curse on',
+const ACTION_VERB: Record<string, [en: string, vi: string]> = {
+  kill: ['voted to kill', 'đã bỏ phiếu giết'],
+  override: ['overrode the hunt against', 'đã đảo ngược cuộc săn nhắm vào'],
+  silent_kill: ['silently marked', 'đã lặng lẽ đánh dấu'],
+  inspect: ['read the aura of', 'đã đọc hào quang của'],
+  protect: ['raised a ward over', 'đã dựng kết giới lên'],
+  heal: ['gave the draught to', 'đã trao liều thuốc cho'],
+  poison: ['slipped poison to', 'đã bỏ độc vào'],
+  curse: ['laid a curse on', 'đã giáng lời nguyền lên'],
 }
 
-const WINNER_META: Record<string, { label: string; color: string }> = {
-  village: { label: 'The Village prevailed', color: FACTIONS.village.color },
-  werewolf: { label: 'The wolves took the village', color: FACTIONS.werewolf.color },
-  neutral: { label: 'A neutral power claimed the night', color: FACTIONS.neutral.color },
-  independent: { label: 'A lone will survived the dark', color: FACTIONS.independent.color },
-  none: { label: 'No one walked away', color: '#a9c3e8' },
+const WINNER_META: Record<string, { label: string; labelVi: string; color: string }> = {
+  village: {
+    label: 'The Village prevailed',
+    labelVi: 'Dân làng đã thắng thế',
+    color: FACTIONS.village.color,
+  },
+  werewolf: {
+    label: 'The wolves took the village',
+    labelVi: 'Bầy sói đã chiếm lấy ngôi làng',
+    color: FACTIONS.werewolf.color,
+  },
+  neutral: {
+    label: 'A neutral power claimed the night',
+    labelVi: 'Một thế lực trung lập đã đoạt lấy màn đêm',
+    color: FACTIONS.neutral.color,
+  },
+  independent: {
+    label: 'A lone will survived the dark',
+    labelVi: 'Một ý chí đơn độc đã sống sót qua bóng tối',
+    color: FACTIONS.independent.color,
+  },
+  none: { label: 'No one walked away', labelVi: 'Không một ai rời khỏi được', color: '#a9c3e8' },
 }
 
 type DayOutcome =
@@ -45,6 +63,7 @@ type HunterCall = { night?: number; day?: number; hunter: string; seq: number }
 type HunterShot = { seq: number; target: string | null }
 
 export function TimelinePage() {
+  const t = useT()
   const { gameId = '' } = useParams()
   const [data, setData] = useState<MatchTimeline | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -76,20 +95,27 @@ export function TimelinePage() {
         <Link to="/menu" className="font-display text-lg tracking-[0.35em] text-gold/90 uppercase">
           Nightfall
         </Link>
-        <Link to="/history" className="text-sm text-white/60 transition hover:text-white">
-          Back to history
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link to="/history" className="text-sm text-white/60 transition hover:text-white">
+            {t('Back to history', 'Về lịch sử')}
+          </Link>
+          <LangToggle compact />
+        </div>
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-6 pb-20">
-        {status === 'loading' && <MoonLoader label="Unsealing the chronicle…" />}
+        {status === 'loading' && (
+          <MoonLoader label={t('Unsealing the chronicle…', 'Đang mở ấn biên niên…')} />
+        )}
 
         {status === 'error' && (
           <section className="mt-8 rounded-2xl border border-crimson/40 bg-crimson/10 p-8 text-center">
-            <p className="font-display text-xl text-white">The chronicle stayed sealed</p>
+            <p className="font-display text-xl text-white">
+              {t('The chronicle stayed sealed', 'Biên niên vẫn còn niêm phong')}
+            </p>
             <p className="mt-2 text-sm text-crimson">{error}</p>
             <Link to="/history" className="mt-6 inline-block text-sm text-gold hover:underline">
-              Back to match history
+              {t('Back to match history', 'Về lịch sử ván đấu')}
             </Link>
           </section>
         )}
@@ -101,6 +127,7 @@ export function TimelinePage() {
 }
 
 function Chronicle({ data }: { data: MatchTimeline }) {
+  const t = useT()
   const { match, me } = data
   const byId = new Map(data.cast.map((member) => [member.user_id, member]))
   const meta = WINNER_META[match.winner_faction ?? 'none'] ?? WINNER_META.none
@@ -227,7 +254,9 @@ function Chronicle({ data }: { data: MatchTimeline }) {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] tracking-[0.3em] text-white/35 uppercase">The full chronicle</p>
+          <p className="text-[11px] tracking-[0.3em] text-white/35 uppercase">
+            {t('The full chronicle', 'Toàn bộ biên niên')}
+          </p>
           <h1 className="mt-1 font-display text-4xl text-white">{match.room_name}</h1>
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/45">
             <span className="rounded border border-white/12 px-1.5 py-0.5 font-mono text-[10px] tracking-[0.2em]">
@@ -235,13 +264,13 @@ function Chronicle({ data }: { data: MatchTimeline }) {
             </span>
             <span>{mapOf(match.map).label}</span>
             <span className="text-white/20">·</span>
-            <span>{match.total_players} souls</span>
+            <span>{t(`${match.total_players} souls`, `${match.total_players} linh hồn`)}</span>
             <span className="text-white/20">·</span>
             <span>{formatDate(match.ended_at)}</span>
             {match.is_practice && (
               <>
                 <span className="text-white/20">·</span>
-                <span className="text-moonlight/80">Practice hunt</span>
+                <span className="text-moonlight/80">{t('Practice hunt', 'Ván luyện tập')}</span>
               </>
             )}
           </p>
@@ -252,10 +281,13 @@ function Chronicle({ data }: { data: MatchTimeline }) {
               me?.won ? 'text-emerald-300' : 'text-crimson/80'
             }`}
           >
-            {me?.won ? 'Victory' : 'Defeat'}
+            {me?.won ? t('Victory', 'Chiến thắng') : t('Defeat', 'Thất bại')}
           </p>
           <p className="mt-1 text-sm text-white/55">
-            as <span style={{ color: myFaction?.color }}>{myRole?.name ?? 'a wanderer'}</span>
+            {t('as', 'trong vai')}{' '}
+            <span style={{ color: myFaction?.color }}>
+              {myRole ? t(myRole.name, myRole.nameVi) : t('a wanderer', 'kẻ lang bạc')}
+            </span>
           </p>
         </div>
       </div>
@@ -264,7 +296,7 @@ function Chronicle({ data }: { data: MatchTimeline }) {
         <section className="flex flex-col gap-4">
           {chapters.length === 0 ? (
             <p className="rounded-2xl border border-white/8 bg-charcoal/60 px-5 py-8 text-center text-sm text-white/40">
-              No steps of this hunt were recorded.
+              {t('No steps of this hunt were recorded.', 'Không có diễn biến nào của ván săn này được ghi lại.')}
             </p>
           ) : (
             chapters
@@ -275,8 +307,10 @@ function Chronicle({ data }: { data: MatchTimeline }) {
         <aside className="flex flex-col gap-6">
           <CastCard cast={data.cast} meId={me?.user_id ?? null} />
           <p className="rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3 text-xs leading-relaxed text-white/35">
-            Night calls and secret ballots are sealed while a hunt runs. Only a participant may
-            read them here, and only after a winner has been declared.
+            {t(
+              'Night calls and secret ballots are sealed while a hunt runs. Only a participant may read them here, and only after a winner has been declared.',
+              'Lời triệu trong đêm và những lá phiếu kín đều được niêm phong khi ván săn đang diễn ra. Chỉ người tham gia mới đọc được tại đây, và chỉ sau khi đã tuyên bố người thắng.',
+            )}
           </p>
         </aside>
       </div>
@@ -285,15 +319,21 @@ function Chronicle({ data }: { data: MatchTimeline }) {
 }
 
 function OpeningCard({ event }: { event: TimelineEvent }) {
+  const t = useT()
   const count = event.payload.players ?? null
   return (
     <article className="rounded-2xl border border-white/8 bg-charcoal/60 px-5 py-4 backdrop-blur">
       <h2 className="font-display text-sm tracking-[0.25em] text-white/60 uppercase">
-        The gathering
+        {t('The gathering', 'Buổi tụ họp')}
       </h2>
       <p className="mt-2 text-sm text-white/55">
-        {count ? `${count} souls took their seats` : 'The players took their seats'} under the moon.
-        Roles were dealt by the Game Master.
+        {count
+          ? t(`${count} souls took their seats`, `${count} linh hồn đã ngồi vào chỗ`)
+          : t('The players took their seats', 'Những người chơi đã ngồi vào chỗ')}{' '}
+        {t(
+          'under the moon. Roles were dealt by the Game Master.',
+          'dưới ánh trăng. Vai trò do Quản trò chia.',
+        )}
       </p>
     </article>
   )
@@ -314,6 +354,7 @@ function NightBlock({
   shot: HunterShot | null
   byId: Map<string, TimelineCastMember>
 }) {
+  const t = useT()
   const named = actions.filter((action) => action.action !== 'skip')
   const attemptedKill = named.some(
     (action) =>
@@ -324,39 +365,46 @@ function NightBlock({
     <article className="overflow-hidden rounded-2xl border border-moonlight/20 bg-gradient-to-b from-moonlight/10 to-transparent backdrop-blur">
       <div className="flex items-center justify-between gap-3 px-5 pt-4">
         <h2 className="font-display text-xl tracking-[0.2em] text-moonlight uppercase">
-          Night {night}
+          {t(`Night ${night}`, `Đêm ${night}`)}
         </h2>
-        <span className="text-[10px] tracking-[0.2em] text-white/30 uppercase">The village sleeps</span>
+        <span className="text-[10px] tracking-[0.2em] text-white/30 uppercase">
+          {t('The village sleeps', 'Ngôi làng chìm vào giấc ngủ')}
+        </span>
       </div>
 
       <div className="px-5 pb-5">
         {named.length === 0 ? (
-          <p className="mt-3 text-sm text-white/35">No night calls were made.</p>
+          <p className="mt-3 text-sm text-white/35">
+            {t('No night calls were made.', 'Không có lời triệu nào được đưa ra.')}
+          </p>
         ) : (
           <ul className="mt-3 flex flex-col gap-1.5">
             {named.map((action, index) => {
               const actor = byId.get(action.actor_id)
               const actorRole = actor ? getRole(actor.role_key) : null
               const target = action.target_id ? byId.get(action.target_id) : null
+              const verb = ACTION_VERB[action.action]
               return (
                 <li
                   key={`${action.actor_id}-${action.action}-${index}`}
                   className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm"
                 >
-                  <span className="text-white/85">{actor?.username ?? 'Someone'}</span>
+                  <span className="text-white/85">
+                    {actor?.username ?? t('Someone', 'Một ai đó')}
+                  </span>
                   {actorRole && (
                     <span
                       className="text-[10px] tracking-[0.15em] uppercase"
                       style={{ color: FACTIONS[actorRole.faction].color }}
                     >
-                      {actorRole.name}
+                      {t(actorRole.name, actorRole.nameVi)}
                     </span>
                   )}
                   <span className="text-white/35">
-                    {ACTION_VERB[action.action] ?? action.action}
+                    {verb ? t(verb[0], verb[1]) : action.action}
                   </span>
                   <span className={target ? 'text-white/85' : 'text-white/30'}>
-                    {target ? target.username : 'no one'}
+                    {target ? target.username : t('no one', 'không ai')}
                   </span>
                   {actor?.is_bot && <span className={AI_BADGE}>AI</span>}
                 </li>
@@ -366,11 +414,17 @@ function NightBlock({
         )}
 
         <div className="mt-4 border-t border-white/8 pt-3">
-          <p className="text-[10px] tracking-[0.2em] text-white/30 uppercase">At dawn</p>
+          <p className="text-[10px] tracking-[0.2em] text-white/30 uppercase">
+            {t('At dawn', 'Khi bình minh')}
+          </p>
           {deaths.length === 0 ? (
             <p className="mt-1.5 text-sm text-white/55">
-              No one perished.{' '}
-              {attemptedKill && <span className="text-emerald-300/70">Death was turned aside.</span>}
+              {t('No one perished.', 'Không ai thiệt mạng.')}{' '}
+              {attemptedKill && (
+                <span className="text-emerald-300/70">
+                  {t('Death was turned aside.', 'Cái chết đã bị đẩy lùi.')}
+                </span>
+              )}
             </p>
           ) : (
             <div className="mt-1.5 flex flex-col gap-1">
@@ -401,6 +455,7 @@ function DayBlock({
   shot: HunterShot | null
   byId: Map<string, TimelineCastMember>
 }) {
+  const t = useT()
   const tally = new Map<string, number>()
   let abstains = 0
   for (const vote of votes) {
@@ -412,12 +467,18 @@ function DayBlock({
   return (
     <article className="rounded-2xl border border-gold/25 bg-gradient-to-b from-gold/10 to-transparent px-5 py-4 backdrop-blur">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-xl tracking-[0.2em] text-gold uppercase">Day {day}</h2>
-        <span className="text-[10px] tracking-[0.2em] text-white/30 uppercase">The village votes</span>
+        <h2 className="font-display text-xl tracking-[0.2em] text-gold uppercase">
+          {t(`Day ${day}`, `Ngày ${day}`)}
+        </h2>
+        <span className="text-[10px] tracking-[0.2em] text-white/30 uppercase">
+          {t('The village votes', 'Ngôi làng bỏ phiếu')}
+        </span>
       </div>
 
       {votes.length === 0 ? (
-        <p className="mt-3 text-sm text-white/35">No ballots were recorded.</p>
+        <p className="mt-3 text-sm text-white/35">
+          {t('No ballots were recorded.', 'Không có lá phiếu nào được ghi lại.')}
+        </p>
       ) : (
         <>
           <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
@@ -427,12 +488,14 @@ function DayBlock({
                 className="flex items-center justify-between gap-2 rounded-lg border border-white/8 bg-white/[0.02] px-2.5 py-1.5 text-xs"
               >
                 <span className="truncate text-white/70">
-                  {byId.get(vote.voter_id)?.username ?? 'Unknown'}
+                  {byId.get(vote.voter_id)?.username ?? t('Unknown', 'Không rõ')}
                   {byId.get(vote.voter_id)?.is_bot && <span className={AI_BADGE}>AI</span>}
                 </span>
                 <span className="shrink-0 text-white/25">→</span>
                 <span className={vote.target_id ? 'text-white/85' : 'text-white/35'}>
-                  {vote.target_id ? (byId.get(vote.target_id)?.username ?? 'Unknown') : 'abstained'}
+                  {vote.target_id
+                    ? (byId.get(vote.target_id)?.username ?? t('Unknown', 'Không rõ'))
+                    : t('abstained', 'không bỏ phiếu')}
                 </span>
               </li>
             ))}
@@ -445,12 +508,12 @@ function DayBlock({
                   key={targetId}
                   className="rounded-full border border-gold/25 bg-gold/[0.07] px-2.5 py-0.5 text-[11px] text-gold"
                 >
-                  {byId.get(targetId)?.username ?? 'Unknown'} ×{count}
+                  {byId.get(targetId)?.username ?? t('Unknown', 'Không rõ')} ×{count}
                 </span>
               ))}
               {abstains > 0 && (
                 <span className="rounded-full border border-white/12 px-2.5 py-0.5 text-[11px] text-white/40">
-                  Abstained ×{abstains}
+                  {t(`Abstained ×${abstains}`, `Không bỏ phiếu ×${abstains}`)}
                 </span>
               )}
             </div>
@@ -459,20 +522,30 @@ function DayBlock({
       )}
 
       <div className="mt-4 border-t border-white/8 pt-3">
-        <p className="text-[10px] tracking-[0.2em] text-white/30 uppercase">The verdict</p>
+        <p className="text-[10px] tracking-[0.2em] text-white/30 uppercase">
+          {t('The verdict', 'Phán quyết')}
+        </p>
         {outcome?.kind === 'executed' ? (
           <p className="mt-1.5 text-sm text-white/70">
-            <span className="text-white/90">{outcome.target.username}</span> was exiled
+            <span className="text-white/90">{outcome.target.username}</span>{' '}
+            {t('was exiled', 'đã bị trục xuất')}
             {renderRole(outcome.target.role_key)}.
           </p>
         ) : outcome?.kind === 'tied' ? (
-          <p className="mt-1.5 text-sm text-white/55">The vote split. No one was exiled.</p>
+          <p className="mt-1.5 text-sm text-white/55">
+            {t('The vote split. No one was exiled.', 'Phiếu chia đôi. Không ai bị trục xuất.')}
+          </p>
         ) : outcome?.kind === 'abstained' ? (
           <p className="mt-1.5 text-sm text-white/55">
-            No one gathered enough votes to be exiled.
+            {t(
+              'No one gathered enough votes to be exiled.',
+              'Không ai gom đủ phiếu để bị trục xuất.',
+            )}
           </p>
         ) : (
-          <p className="mt-1.5 text-sm text-white/40">The day ended without a verdict.</p>
+          <p className="mt-1.5 text-sm text-white/40">
+            {t('The day ended without a verdict.', 'Ngày khép lại mà không có phán quyết.')}
+          </p>
         )}
         {call && <HunterMoment call={call} shot={shot} byId={byId} />}
       </div>
@@ -489,27 +562,33 @@ function HunterMoment({
   shot: HunterShot | null
   byId: Map<string, TimelineCastMember>
 }) {
+  const t = useT()
   const hunter = byId.get(call.hunter)
   const victim = shot?.target ? byId.get(shot.target) : null
   return (
     <div className="mt-3 rounded-xl border border-crimson/25 bg-crimson/[0.07] px-3 py-2 text-sm text-white/60">
-      <span className="text-crimson/90">{hunter?.username ?? 'The Hunter'}</span>, the Hunter, fell
+      <span className="text-crimson/90">{hunter?.username ?? t('The Hunter', 'Thợ săn')}</span>
+      {t(', the Hunter, fell', ', Thợ săn, đã gục ngã')}
       {victim ? (
         <>
-          {' '}and took <span className="text-white/90">{victim.username}</span>
-          {renderRole(victim.role_key)} with them.
+          {t(' and took ', ' và mang theo ')}
+          <span className="text-white/90">{victim.username}</span>
+          {renderRole(victim.role_key)}
+          {t(' with them.', ' cùng xuống mồ.')}
         </>
       ) : (
-        <> and lowered the bow.</>
+        <>{t(' and lowered the bow.', ' và buông cây cung xuống.')}</>
       )}
     </div>
   )
 }
 
 function DeathLine({ death }: { death: TimelineDeath }) {
+  const t = useT()
   return (
     <p className="text-sm text-white/60">
-      <span className="text-white/90">{death.username}</span> was found dead
+      <span className="text-white/90">{death.username}</span>{' '}
+      {t('was found dead', 'đã được tìm thấy chết')}
       {renderRole(death.role_key)}.
     </p>
   )
@@ -521,15 +600,18 @@ function renderRole(roleKey?: string) {
   return (
     <>
       {' — '}
-      <span style={{ color: FACTIONS[role.faction].color }}>{role.name}</span>
+      <span style={{ color: FACTIONS[role.faction].color }}>
+        {tr(role.name, role.nameVi)}
+      </span>
     </>
   )
 }
 
 function CastCard({ cast, meId }: { cast: TimelineCastMember[]; meId: string | null }) {
+  const t = useT()
   return (
     <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
-      <h2 className="font-display text-lg text-gold">Cast &amp; fates</h2>
+      <h2 className="font-display text-lg text-gold">{t('Cast & fates', 'Danh sách & số phận')}</h2>
       <ul className="mt-4 flex flex-col gap-2">
         {cast.map((member) => {
           const role = getRole(member.role_key)
@@ -548,14 +630,16 @@ function CastCard({ cast, meId }: { cast: TimelineCastMember[]; meId: string | n
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-white/85">
                   {member.username}
-                  {mine && <span className="ml-1 text-[10px] text-gold/70">(you)</span>}
+                  {mine && <span className="ml-1 text-[10px] text-gold/70">{t('(you)', '(bạn)')}</span>}
                   {member.is_bot && <span className={AI_BADGE}>AI</span>}
                 </p>
                 <p className="truncate text-[10px] tracking-[0.12em] uppercase">
-                  <span style={{ color: faction?.color }}>{role?.name ?? member.role_key}</span>
+                  <span style={{ color: faction?.color }}>
+                    {role ? t(role.name, role.nameVi) : member.role_key}
+                  </span>
                   <span className="text-white/25"> · </span>
                   <span className={member.is_alive ? 'text-emerald-300/70' : 'text-crimson/70'}>
-                    {fateOf(member)}
+                    {fateOf(member, t)}
                   </span>
                 </p>
               </div>
@@ -572,24 +656,32 @@ function VerdictCard({
   meta,
 }: {
   match: MatchTimeline['match']
-  meta: { label: string; color: string }
+  meta: { label: string; labelVi: string; color: string }
 }) {
+  const t = useT()
   return (
     <section className="rounded-2xl border border-white/10 bg-charcoal/70 px-6 py-6 text-center backdrop-blur">
-      <p className="text-[10px] tracking-[0.3em] text-white/35 uppercase">The verdict</p>
+      <p className="text-[10px] tracking-[0.3em] text-white/35 uppercase">
+        {t('The verdict', 'Phán quyết')}
+      </p>
       <h2
         className="mt-2 font-display text-2xl tracking-[0.12em] uppercase"
         style={{ color: meta.color }}
       >
-        {meta.label}
+        {t(meta.label, meta.labelVi)}
       </h2>
       <p className="mt-2 text-xs text-white/35">
-        Closed after {match.day_number} day{match.day_number === 1 ? '' : 's'} and{' '}
-        {match.night_number} night{match.night_number === 1 ? '' : 's'}.
+        {t(
+          `Closed after ${match.day_number} day${match.day_number === 1 ? '' : 's'} and ${match.night_number} night${match.night_number === 1 ? '' : 's'}.`,
+          `Khép lại sau ${match.day_number} ngày và ${match.night_number} đêm.`,
+        )}
       </p>
       {match.is_practice && (
         <p className="mt-2 text-xs text-moonlight/70">
-          A practice hunt — no renown was awarded and it stays out of match history.
+          {t(
+            'A practice hunt — no renown was awarded and it stays out of match history.',
+            'Một ván luyện tập — không được trao danh vọng và không nằm trong lịch sử ván đấu.',
+          )}
         </p>
       )}
     </section>
@@ -606,23 +698,29 @@ function deathsFromCast(cast: TimelineCastMember[], night: number): TimelineDeat
     }))
 }
 
-function fateOf(member: TimelineCastMember): string {
-  if (member.is_alive) return 'Survived'
+function fateOf(member: TimelineCastMember, t: (en: string, vi: string) => string): string {
+  if (member.is_alive) return t('Survived', 'Sống sót')
   switch (member.died_at_phase) {
     case 'night':
-      return `Fell on night ${member.died_at_round ?? '?'}`
+      return t(
+        `Fell on night ${member.died_at_round ?? '?'}`,
+        `Gục ngã trong đêm ${member.died_at_round ?? '?'}`,
+      )
     case 'vote':
-      return `Exiled on day ${member.died_at_round ?? '?'}`
+      return t(
+        `Exiled on day ${member.died_at_round ?? '?'}`,
+        `Bị trục xuất vào ngày ${member.died_at_round ?? '?'}`,
+      )
     case 'hunter_shot':
-      return 'Taken by the Hunter'
+      return t('Taken by the Hunter', 'Bị Thợ săn hạ')
     default:
-      return 'Fell'
+      return t('Fell', 'Gục ngã')
   }
 }
 
 function formatDate(value: string | null): string {
-  if (!value) return 'Unknown time'
+  if (!value) return tr('Unknown time', 'Không rõ thời điểm')
   const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) return 'Unknown time'
+  if (Number.isNaN(date.valueOf())) return tr('Unknown time', 'Không rõ thời điểm')
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }

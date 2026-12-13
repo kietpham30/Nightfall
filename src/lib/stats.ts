@@ -1,4 +1,5 @@
 import { errorMessage } from './errors'
+import { tr } from './lang'
 import { supabase } from './supabase'
 
 export type CareerTotals = {
@@ -57,16 +58,16 @@ export async function getCareerStats(): Promise<CareerStats> {
   return data as CareerStats
 }
 
-const statsErrorMessages: Record<string, string> = {
-  not_authenticated: 'Please sign in again.',
-  stats_not_found: 'Your dossier could not be read.',
-  supabase_not_configured: 'Supabase is not configured.',
+const statsErrorMessages: Record<string, [string, string]> = {
+  not_authenticated: ['Please sign in again.', 'Vui lòng đăng nhập lại.'],
+  stats_not_found: ['Your dossier could not be read.', 'Không thể đọc hồ sơ của bạn.'],
+  supabase_not_configured: ['Supabase is not configured.', 'Supabase chưa được cấu hình.'],
 }
 
 export function mapStatsError(error: unknown): string {
   const message = errorMessage(error)
   for (const [key, friendly] of Object.entries(statsErrorMessages)) {
-    if (message.includes(key)) return friendly
+    if (message.includes(key)) return tr(friendly[0], friendly[1])
   }
   return message
 }

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
+import { LangToggle } from '../components/ui/LangToggle'
+import { useT } from '../lib/lang'
 import { mapOf } from '../lib/maps'
 import {
   createRoom,
@@ -14,6 +16,7 @@ import { supabase } from '../lib/supabase'
 
 export function RoomsPage() {
   const navigate = useNavigate()
+  const t = useT()
   const [rooms, setRooms] = useState<PublicRoom[]>([])
   const [loadingRooms, setLoadingRooms] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
@@ -72,7 +75,11 @@ export function RoomsPage() {
       const message = mapRoomError(error)
       if (message.toLowerCase().includes('password')) {
         setNeedsPassword(true)
-        setJoinError(joinPassword ? 'Wrong room password.' : 'This room needs a password.')
+        setJoinError(
+          joinPassword
+            ? t('Wrong room password.', 'Sai mật khẩu phòng.')
+            : t('This room needs a password.', 'Phòng này cần mật khẩu.'),
+        )
       } else {
         setJoinError(message)
       }
@@ -106,39 +113,46 @@ export function RoomsPage() {
         <Link to="/menu" className="font-display text-lg tracking-[0.35em] text-gold/90 uppercase">
           Nightfall
         </Link>
-        <Link to="/menu" className="text-sm text-white/60 transition hover:text-white">
-          Back to menu
-        </Link>
+        <div className="flex items-center gap-3">
+          <LangToggle compact />
+          <Link to="/menu" className="text-sm text-white/60 transition hover:text-white">
+            {t('Back to menu', 'Về menu')}
+          </Link>
+        </div>
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-6 pb-20">
-        <h1 className="font-display text-4xl text-white">The gathering</h1>
-        <p className="mt-2 text-sm text-white/50">Join a village or open your own gates.</p>
+        <h1 className="font-display text-4xl text-white">{t('The gathering', 'Buổi tụ họp')}</h1>
+        <p className="mt-2 text-sm text-white/50">
+          {t('Join a village or open your own gates.', 'Gia nhập một ngôi làng hoặc mở cổng của riêng bạn.')}
+        </p>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[340px_1fr]">
           <div className="flex flex-col gap-6">
             <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
-              <h2 className="font-display text-lg text-gold">Join by code</h2>
+              <h2 className="font-display text-lg text-gold">
+                {t('Join by code', 'Tham gia bằng mã')}
+              </h2>
               <form onSubmit={handleJoinByCode} className="mt-4 flex flex-col gap-4">
                 <Input
-                  label="Room code"
+                  label={t('Room code', 'Mã phòng')}
                   value={code}
                   onChange={(e) => {
                     setCode(e.target.value.toUpperCase())
                     setNeedsPassword(false)
                     setJoinError(null)
                   }}
-                  placeholder="e.g. Q6V7UF"
+                  placeholder={t('e.g. Q6V7UF', 'ví dụ: Q6V7UF')}
                   maxLength={6}
                   className="font-mono tracking-[0.3em] uppercase"
                 />
                 {needsPassword && (
                   <Input
-                    label="Room password"
+                    label={t('Room password', 'Mật khẩu phòng')}
                     type="password"
                     value={joinPassword}
                     onChange={(e) => setJoinPassword(e.target.value)}
-                    placeholder="Room password"
+                    placeholder={t('Room password', 'Mật khẩu phòng')}
                   />
                 )}
                 {joinError && (
@@ -147,35 +161,37 @@ export function RoomsPage() {
                   </p>
                 )}
                 <Button type="submit" loading={joining} disabled={code.trim().length < 4}>
-                  Join room
+                  {t('Join room', 'Tham gia phòng')}
                 </Button>
               </form>
             </section>
 
             <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg text-gold">Create a room</h2>
+                <h2 className="font-display text-lg text-gold">
+                  {t('Create a room', 'Tạo phòng')}
+                </h2>
                 <button
                   type="button"
                   onClick={() => setShowCreate((value) => !value)}
                   className="text-xs text-white/50 transition hover:text-white"
                 >
-                  {showCreate ? 'Hide' : 'Open'}
+                  {showCreate ? t('Hide', 'Ẩn') : t('Open', 'Mở')}
                 </button>
               </div>
 
               {showCreate && (
                 <form onSubmit={handleCreate} className="mt-4 flex flex-col gap-4">
                   <Input
-                    label="Room name"
+                    label={t('Room name', 'Tên phòng')}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Forgotten Village"
+                    placeholder={t('Forgotten Village', 'Ngôi làng bị lãng quên')}
                     maxLength={40}
                   />
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="visibility" className="text-xs font-medium tracking-wide text-white/60 uppercase">
-                      Visibility
+                      {t('Visibility', 'Hiển thị')}
                     </label>
                     <select
                       id="visibility"
@@ -184,29 +200,32 @@ export function RoomsPage() {
                       className="rounded-lg border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white transition focus:border-gold/70 focus:outline-none"
                     >
                       <option value="private" className="bg-charcoal">
-                        Private — invite code only
+                        {t('Private — invite code only', 'Riêng tư — chỉ vào bằng mã mời')}
                       </option>
                       <option value="public" className="bg-charcoal">
-                        Public — listed in browser
+                        {t('Public — listed in browser', 'Công khai — hiển thị trong danh sách')}
                       </option>
                     </select>
                   </div>
                   <Input
-                    label="Player capacity"
+                    label={t('Player capacity', 'Sức chứa người chơi')}
                     type="number"
                     min={4}
                     max={20}
                     value={maxPlayers}
                     onChange={(e) => setMaxPlayers(Number(e.target.value))}
-                    hint="4–20 players"
+                    hint={t('4–20 players', '4–20 người chơi')}
                   />
                   {visibility === 'private' && (
                     <Input
-                      label="Password (optional)"
+                      label={t('Password (optional)', 'Mật khẩu (không bắt buộc)')}
                       type="password"
                       value={createPassword}
                       onChange={(e) => setCreatePassword(e.target.value)}
-                      placeholder="Leave empty for code-only access"
+                      placeholder={t(
+                        'Leave empty for code-only access',
+                        'Để trống nếu chỉ dùng mã phòng',
+                      )}
                     />
                   )}
                   {createError && (
@@ -215,7 +234,7 @@ export function RoomsPage() {
                     </p>
                   )}
                   <Button type="submit" loading={creating}>
-                    Open room
+                    {t('Open room', 'Mở phòng')}
                   </Button>
                 </form>
               )}
@@ -224,8 +243,12 @@ export function RoomsPage() {
 
           <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg text-gold">Public rooms</h2>
-              <span className="text-xs text-white/35">{rooms.length} live</span>
+              <h2 className="font-display text-lg text-gold">
+                {t('Public rooms', 'Phòng công khai')}
+              </h2>
+              <span className="text-xs text-white/35">
+                {t(`${rooms.length} live`, `${rooms.length} đang mở`)}
+              </span>
             </div>
 
             {listError && (
@@ -235,10 +258,15 @@ export function RoomsPage() {
             )}
 
             {loadingRooms ? (
-              <p className="mt-6 text-sm text-white/40">Scanning the village…</p>
+              <p className="mt-6 text-sm text-white/40">
+                {t('Scanning the village…', 'Đang quét ngôi làng…')}
+              </p>
             ) : rooms.length === 0 ? (
               <p className="mt-6 text-sm text-white/40">
-                No public rooms right now. Open one and it will appear here.
+                {t(
+                  'No public rooms right now. Open one and it will appear here.',
+                  'Hiện không có phòng công khai. Hãy mở một phòng và nó sẽ xuất hiện ở đây.',
+                )}
               </p>
             ) : (
               <ul className="mt-4 flex flex-col gap-3">
@@ -250,13 +278,17 @@ export function RoomsPage() {
                     <div className="min-w-0">
                       <p className="truncate font-display text-base text-white">{room.name}</p>
                       <p className="mt-0.5 text-xs text-white/40">
-                        Host {room.host_username ?? 'unknown'} · {room.player_count}/{room.max_players}{' '}
-                        players · {mapOf(room.map).label}
-                        {room.is_locked ? ' · locked' : ''}
+                        {t(
+                          `Host ${room.host_username ?? 'unknown'}`,
+                          `Chủ phòng ${room.host_username ?? 'không rõ'}`,
+                        )}{' '}
+                        · {room.player_count}/{room.max_players} {t('players', 'người')} ·{' '}
+                        {mapOf(room.map).label}
+                        {room.is_locked ? t(' · locked', ' · đã khóa') : ''}
                       </p>
                     </div>
                     <Button variant="ghost" onClick={() => navigate(`/rooms/${room.code}`)}>
-                      View
+                      {t('View', 'Xem')}
                     </Button>
                   </li>
                 ))}

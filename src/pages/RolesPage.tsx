@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Languages, ScrollText, X } from 'lucide-react'
+import { ScrollText, X } from 'lucide-react'
 import { EMBLEMS } from '../components/game/RoleCard'
+import { LangToggle } from '../components/ui/LangToggle'
 import {
   CATEGORY_LABELS,
   FACTIONS,
@@ -10,7 +11,7 @@ import {
   type RoleDefinition,
 } from '../lib/roles'
 import { CATEGORY_LABELS_VI, ROLES_VI } from '../lib/rolesVi'
-import { setLang, useLang } from '../lib/lang'
+import { useLang } from '../lib/lang'
 
 const FACTION_ORDER: Faction[] = ['village', 'werewolf', 'neutral', 'independent']
 
@@ -127,16 +128,7 @@ export function RolesPage() {
           Nightfall
         </Link>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setLang(vi ? 'en' : 'vi')}
-            aria-label={vi ? 'Switch to English' : 'Chuyển sang tiếng Việt'}
-            aria-pressed={vi}
-            className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3 py-2 text-sm text-white/80 transition hover:border-white/30 hover:bg-white/[0.06]"
-          >
-            <Languages aria-hidden className="h-4 w-4" />
-            {vi ? 'English' : 'Tiếng Việt'}
-          </button>
+          <LangToggle />
           <Link
             to="/"
             className="rounded-lg border border-white/15 bg-white/[0.03] px-4 py-2 text-sm text-white/80 transition hover:border-white/30 hover:bg-white/[0.06]"

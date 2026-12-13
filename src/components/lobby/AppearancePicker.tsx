@@ -1,6 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import type * as THREE from 'three'
+import { useT } from '../../lib/lang'
 import { mapProgressError, setCharacter } from '../../lib/progress'
 import { useAuthStore } from '../../stores/authStore'
 import {
@@ -12,14 +13,14 @@ import {
 } from '../../three/village/characterModels'
 import { GltfCharacter, type CharacterAnimState } from '../../three/village/GltfCharacter'
 
-const BLURBS: Record<CharacterChoice, string> = {
-  dwarf: 'Broad-shouldered, built for the forge.',
-  knight: 'Tall and armored, sworn to the watch.',
-  wanderer: 'A road-worn drifter in leather.',
-  elf: 'Fleet and quiet, draped in dark hides.',
-  sentinel: 'A faceless guardian in weathered steel.',
-  maiden: 'Homespun dress, a warm hearth at her back.',
-  elf_maiden: 'Golden-haired, light as the forest air.',
+const BLURBS: Record<CharacterChoice, [string, string]> = {
+  dwarf: ['Broad-shouldered, built for the forge.', 'Vai rộng, dáng người của lò rèn.'],
+  knight: ['Tall and armored, sworn to the watch.', 'Cao lớn, bọc giáp, thề giữ canh gác.'],
+  wanderer: ['A road-worn drifter in leather.', 'Kẻ lang bạt áo da, mòn gót đường xa.'],
+  elf: ['Fleet and quiet, draped in dark hides.', 'Nhanh nhẹn và lặng lẽ, khoác da tối màu.'],
+  sentinel: ['A faceless guardian in weathered steel.', 'Người canh gác không mặt, khoác thép phong sương.'],
+  maiden: ['Homespun dress, a warm hearth at her back.', 'Váy vải quê, sau lưng là bếp lửa ấm.'],
+  elf_maiden: ['Golden-haired, light as the forest air.', 'Tóc vàng, nhẹ như gió rừng.'],
 }
 
 function Turntable({ children }: { children: ReactNode }) {
@@ -31,6 +32,7 @@ function Turntable({ children }: { children: ReactNode }) {
 }
 
 export function AppearancePicker({ onSaved }: { onSaved?: (choice: CharacterChoice) => void }) {
+  const t = useT()
   const user = useAuthStore((state) => state.user)
   const profile = useAuthStore((state) => state.profile)
   const loadProfile = useAuthStore((state) => state.loadProfile)
@@ -69,9 +71,12 @@ export function AppearancePicker({ onSaved }: { onSaved?: (choice: CharacterChoi
 
   return (
     <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
-      <h2 className="font-display text-lg text-gold">Your appearance</h2>
+      <h2 className="font-display text-lg text-gold">{t('Your appearance', 'Ngoại hình của bạn')}</h2>
       <p className="mt-1 text-[11px] leading-relaxed text-white/40">
-        The body you wear in the village. Everyone sees this shape — never your role.
+        {t(
+          'The body you wear in the village. Everyone sees this shape — never your role.',
+          'Hình dáng bạn mang trong làng. Mọi người đều thấy hình dáng này — không bao giờ thấy vai trò của bạn.',
+        )}
       </p>
 
       <div className="relative mt-4 h-40 overflow-hidden rounded-xl border border-white/8 bg-[radial-gradient(circle_at_50%_28%,rgba(216,179,106,0.16),rgba(5,8,17,0.92))]">
@@ -92,7 +97,7 @@ export function AppearancePicker({ onSaved }: { onSaved?: (choice: CharacterChoi
         </Canvas>
         {busy && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/45 text-xs tracking-[0.2em] text-gold uppercase backdrop-blur-sm">
-            Saving…
+            {t('Saving…', 'Đang lưu…')}
           </div>
         )}
       </div>
@@ -113,9 +118,11 @@ export function AppearancePicker({ onSaved }: { onSaved?: (choice: CharacterChoi
                   : 'border-white/10 bg-white/[0.03] text-white/70 hover:border-white/25 hover:text-white'
               }`}
             >
-              <span className="font-display text-sm">{CHARACTER_MODELS[kind].label}</span>
+              <span className="font-display text-sm">
+                {t(CHARACTER_MODELS[kind].label, CHARACTER_MODELS[kind].labelVi)}
+              </span>
               <span className="mt-0.5 block text-[10px] leading-snug text-white/40">
-                {BLURBS[kind]}
+                {t(BLURBS[kind][0], BLURBS[kind][1])}
               </span>
             </button>
           )
@@ -132,7 +139,10 @@ export function AppearancePicker({ onSaved }: { onSaved?: (choice: CharacterChoi
       )}
 
       <p className="mt-3 text-[10px] leading-relaxed text-white/30">
-        Should the beast within answer the night’s call, only its own eyes will ever see it.
+        {t(
+          'Should the beast within answer the night’s call, only its own eyes will ever see it.',
+          'Nếu con thú bên trong đáp lại tiếng gọi của màn đêm, chỉ chính nó mới nhìn thấy hình dáng ấy.',
+        )}
       </p>
     </section>
   )

@@ -30,8 +30,10 @@ type VillageSceneProps = {
   worldFx?: WorldFxEvent[]
   onCinematicDone?: () => void
   onMove?: (x: number, z: number, yaw: number) => void
-  wolfForm?: boolean
+  wolfIds?: Set<string> | null
   locked?: boolean
+  paused?: boolean
+  onCanvasReady?: (element: HTMLCanvasElement) => void
   pickableIds?: Set<string> | null
   selectedId?: string | null
   aimedId?: string | null
@@ -130,8 +132,10 @@ export function VillageScene({
   worldFx = [],
   onCinematicDone,
   onMove,
-  wolfForm = false,
+  wolfIds = null,
   locked = false,
+  paused = false,
+  onCanvasReady,
   pickableIds = null,
   selectedId = null,
   aimedId = null,
@@ -169,6 +173,7 @@ export function VillageScene({
       dpr={highQuality ? [1, 1.75] : [0.85, 1.15]}
       camera={{ position: [0, 8.6, 11.4], fov: 52, near: 0.1, far: 800 }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
+      onCreated={({ gl }) => onCanvasReady?.(gl.domElement)}
     >
       <color attach="background" args={[night ? '#050811' : '#b0c2d2']} />
       {/* React 19 drops the first drei Html root mounted inside a Canvas, so the
@@ -177,7 +182,7 @@ export function VillageScene({
         <span />
       </Html>
       <AimPicker
-        enabled={Boolean(aiming && pickableIds && pickableIds.size > 0)}
+        enabled={Boolean(!paused && aiming && pickableIds && pickableIds.size > 0)}
         pickableIds={pickableIds}
         onAim={onAim}
         onPick={onPick}
@@ -213,8 +218,9 @@ export function VillageScene({
                 worldFx={fxByUser[player.user_id] ?? null}
                 onCinematicDone={isSelf ? onCinematicDone : undefined}
                 onMove={isSelf ? onMove : undefined}
-                wolfForm={isSelf ? wolfForm : false}
+                wolfForm={Boolean(wolfIds?.has(player.user_id))}
                 locked={locked}
+                paused={paused}
                 selectable={Boolean(pickableIds?.has(player.user_id))}
                 selected={selectedId === player.user_id}
                 aimed={aimedId === player.user_id}

@@ -1,4 +1,5 @@
 import { errorMessage } from './errors'
+import { tr } from './lang'
 import { supabase } from './supabase'
 
 export type MatchHistoryRow = {
@@ -30,7 +31,9 @@ export async function getMatchHistory(limit = 20): Promise<MatchHistoryRow[]> {
 
 export function mapHistoryError(error: unknown): string {
   const message = errorMessage(error)
-  if (message.includes('not_authenticated')) return 'Please sign in again.'
-  if (message.includes('supabase_not_configured')) return 'Supabase is not configured.'
+  if (message.includes('not_authenticated'))
+    return tr('Please sign in again.', 'Vui lòng đăng nhập lại.')
+  if (message.includes('supabase_not_configured'))
+    return tr('Supabase is not configured.', 'Supabase chưa được cấu hình.')
   return message
 }

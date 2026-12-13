@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { GameChat } from '../components/game/GameChat'
 import { RoleCard } from '../components/game/RoleCard'
 import { AppearancePicker } from '../components/lobby/AppearancePicker'
+import { LangToggle } from '../components/ui/LangToggle'
+import { Kbd } from '../components/ui/Kbd'
 import { MoonLoader } from '../components/ui/MoonLoader'
 import { VoiceBar } from '../components/voice/VoiceBar'
 import { errorMessage } from '../lib/errors'
@@ -20,6 +22,7 @@ import {
   type GameState,
   type NightActionKind,
 } from '../lib/games'
+import { tr, useLang, useT } from '../lib/lang'
 import { mapOf, type MapKey } from '../lib/maps'
 import { abandonPractice, mapPracticeError, practiceStep } from '../lib/practice'
 import { getCharacters } from '../lib/progress'
@@ -48,18 +51,18 @@ const DEFAULT_CAMERA: CameraSettings = { sensitivity: 1, invertY: false, mode: '
 
 const ACTION_FX: Record<
   string,
-  { kind: VillageCinematicKind; color: string; label: string }
+  { kind: VillageCinematicKind; color: string; label: [string, string] }
 > = {
-  inspect: { kind: 'vision', color: '#5f9bff', label: 'Scrying' },
-  protect: { kind: 'ward', color: '#e8c66a', label: 'Golden ward' },
-  heal: { kind: 'potion', color: '#7ddc8a', label: 'Healing draught' },
-  poison: { kind: 'potion', color: '#b07dff', label: 'Poison vial' },
-  kill: { kind: 'hunt', color: '#d85353', label: 'Pack hunt' },
-  override: { kind: 'hunt', color: '#d85353', label: 'Alpha command' },
-  silent_kill: { kind: 'hunt', color: '#a8456e', label: 'Silent kill' },
-  curse: { kind: 'hunt', color: '#8a5a9e', label: 'Wolven curse' },
-  pair: { kind: 'bond', color: '#e79bd0', label: 'Cupid’s bond' },
-  swap: { kind: 'vision', color: '#c9a6ff', label: 'Fates exchanged' },
+  inspect: { kind: 'vision', color: '#5f9bff', label: ['Scrying', 'Thấu thị'] },
+  protect: { kind: 'ward', color: '#e8c66a', label: ['Golden ward', 'Kết giới vàng'] },
+  heal: { kind: 'potion', color: '#7ddc8a', label: ['Healing draught', 'Thuốc hồi sinh'] },
+  poison: { kind: 'potion', color: '#b07dff', label: ['Poison vial', 'Lọ độc dược'] },
+  kill: { kind: 'hunt', color: '#d85353', label: ['Pack hunt', 'Bầy sói săn đêm'] },
+  override: { kind: 'hunt', color: '#d85353', label: ['Alpha command', 'Lệnh Sói đầu đàn'] },
+  silent_kill: { kind: 'hunt', color: '#a8456e', label: ['Silent kill', 'Ám sát lặng lẽ'] },
+  curse: { kind: 'hunt', color: '#8a5a9e', label: ['Wolven curse', 'Lời nguyền sói'] },
+  pair: { kind: 'bond', color: '#e79bd0', label: ['Cupid’s bond', 'Sợi dây Thần tình yêu'] },
+  swap: { kind: 'vision', color: '#c9a6ff', label: ['Fates exchanged', 'Hoán đổi số phận'] },
 }
 
 type UiActionKind = NightActionKind | 'vote' | 'mayor' | 'shot'
@@ -70,51 +73,104 @@ type UiAction = {
   targets: Set<string>
 }
 
-const PICK_VERBS: Record<UiActionKind, string> = {
-  kill: 'Hunt',
-  override: 'Command the pack against',
-  silent_kill: 'Silently kill',
-  curse: 'Curse',
-  inspect: 'Inspect',
-  protect: 'Raise a ward over',
-  heal: 'Feed the draught to',
-  poison: 'Poison',
-  swap: 'Exchange fates with',
-  pair: 'Bind as lovers',
-  skip: 'Abstain',
-  vote: 'Cast a ballot against',
-  mayor: 'Elect as mayor',
-  shot: 'Fire at',
+const PICK_VERBS: Record<UiActionKind, [string, string]> = {
+  kill: ['Hunt', 'Săn'],
+  override: ['Command the pack against', 'Ra lệnh bầy sói nhắm vào'],
+  silent_kill: ['Silently kill', 'Ám sát lặng lẽ'],
+  curse: ['Curse', 'Nguyền rủa'],
+  inspect: ['Inspect', 'Điều tra'],
+  protect: ['Raise a ward over', 'Dựng kết giới lên'],
+  heal: ['Feed the draught to', 'Trao thuốc cho'],
+  poison: ['Poison', 'Đầu độc'],
+  swap: ['Exchange fates with', 'Hoán đổi số phận với'],
+  pair: ['Bind as lovers', 'Ghép duyên'],
+  skip: ['Abstain', 'Bỏ lượt'],
+  vote: ['Cast a ballot against', 'Bỏ phiếu chống'],
+  mayor: ['Elect as mayor', 'Bầu làm thị trưởng'],
+  shot: ['Fire at', 'Nổ súng vào'],
 }
 
-const ACTION_ERRORS: Record<string, string> = {
-  action_not_allowed: 'That action cannot be used right now.',
-  target_not_allowed: 'That soul cannot be chosen.',
-  invalid_target: 'That soul cannot be chosen.',
-  invalid_action: 'That action is not part of the night script.',
-  already_submitted: 'Your decision is already sealed.',
-  action_already_submitted: 'Your decision is already sealed for tonight.',
-  turn_timed_out: 'The call has passed. The night moves on without you.',
-  one_potion_per_night: 'Only one potion may be used each night.',
-  guardian_repeat: 'The ward cannot rest on the same soul twice in a row.',
-  not_night: 'The night has passed.',
-  not_your_turn: 'Not your call yet — the roles are called one by one.',
-  not_day: 'The vote is closed.',
-  not_day_phase: 'The day has passed.',
-  vote_not_open: 'The ballot opens after the discussion.',
-  mayor_not_open: 'The mayoral election is closed.',
-  not_hunter: 'The last shot has passed.',
-  dead_cannot: 'The dead cannot act.',
-  dead_players_cannot_act: 'The dead cannot act.',
-  not_a_player: 'Only the players of this match may act.',
+const ACTION_ERRORS: Record<string, [string, string]> = {
+  action_not_allowed: [
+    'That action cannot be used right now.',
+    'Hành động này hiện không thể dùng.',
+  ],
+  target_not_allowed: ['That soul cannot be chosen.', 'Không thể chọn người này.'],
+  invalid_target: ['That soul cannot be chosen.', 'Không thể chọn người này.'],
+  invalid_action: [
+    'That action is not part of the night script.',
+    'Hành động này không có trong kịch bản đêm.',
+  ],
+  already_submitted: [
+    'Your decision is already sealed.',
+    'Quyết định của bạn đã được niêm phong.',
+  ],
+  action_already_submitted: [
+    'Your decision is already sealed for tonight.',
+    'Quyết định đêm nay của bạn đã được niêm phong.',
+  ],
+  turn_timed_out: [
+    'The call has passed. The night moves on without you.',
+    'Lượt gọi đã qua. Đêm tiếp tục mà không có bạn.',
+  ],
+  one_potion_per_night: [
+    'Only one potion may be used each night.',
+    'Mỗi đêm chỉ dùng được một bình thuốc.',
+  ],
+  guardian_repeat: [
+    'The ward cannot rest on the same soul twice in a row.',
+    'Kết giới không thể phủ cùng một người hai đêm liên tiếp.',
+  ],
+  not_night: ['The night has passed.', 'Đêm đã qua.'],
+  not_your_turn: [
+    'Not your call yet — the roles are called one by one.',
+    'Chưa đến lượt bạn — các vai trò được gọi lần lượt.',
+  ],
+  not_day: ['The vote is closed.', 'Cuộc bỏ phiếu đã đóng.'],
+  not_day_phase: ['The day has passed.', 'Ban ngày đã qua.'],
+  vote_not_open: [
+    'The ballot opens after the discussion.',
+    'Lá phiếu mở sau phần thảo luận.',
+  ],
+  mayor_not_open: ['The mayoral election is closed.', 'Cuộc bầu thị trưởng đã đóng.'],
+  not_hunter: ['The last shot has passed.', 'Phát súng cuối đã qua.'],
+  dead_cannot: ['The dead cannot act.', 'Người đã chết không thể hành động.'],
+  dead_players_cannot_act: [
+    'The dead cannot act.',
+    'Người đã chết không thể hành động.',
+  ],
+  not_a_player: [
+    'Only the players of this match may act.',
+    'Chỉ người chơi trong ván này mới có thể hành động.',
+  ],
 }
 
 function friendlyActionError(error: unknown): string {
   const message = errorMessage(error)
   for (const [key, friendly] of Object.entries(ACTION_ERRORS)) {
-    if (message.includes(key)) return friendly
+    if (message.includes(key)) return tr(friendly[0], friendly[1])
   }
   return message
+}
+
+const NIGHT_CALLS_VI: Record<string, string> = {
+  thief: 'Kẻ trộm thức giấc',
+  cupid: 'Thần tình yêu giương cung',
+  lovers: 'Đôi tình nhân thức giấc',
+  wild_child: 'Đứa trẻ hoang dã chọn lựa',
+  twin_brothers: 'Cặp sinh đôi thức giấc',
+  three_brothers: 'Ba anh em thức giấc',
+  pack: 'Bầy sói được gọi',
+  white_wolf: 'Sói trắng được gọi',
+  seer: 'Tiên tri được gọi',
+  guardian: 'Hộ vệ được gọi',
+  alchemist: 'Giả kim được gọi',
+  hunter: 'Thợ săn được gọi',
+  assassin: 'Một lưỡi dao đơn độc được gọi',
+}
+
+function nightCallLabel(key: string | null | undefined, fallback: string): string {
+  return tr(fallback, (key ? NIGHT_CALLS_VI[key] : null) ?? fallback)
 }
 
 function loadCameraSettings(): CameraSettings {  try {
@@ -136,18 +192,24 @@ function loadCameraSettings(): CameraSettings {  try {
 
 function phaseLabel(state: GameState): string {
   const { phase } = state.game
-  if (phase === 'role_reveal') return 'Role reveal'
-  if (phase === 'night') return `Night ${state.game.night_number}`
-  if (phase === 'day') return `Day ${state.game.day_number}`
-  if (phase === 'hunter') return 'Hunter’s shot'
-  return 'Ended'
+  if (phase === 'role_reveal') return tr('Role reveal', 'Chia vai')
+  if (phase === 'night') return tr(`Night ${state.game.night_number}`, `Đêm ${state.game.night_number}`)
+  if (phase === 'day') return tr(`Day ${state.game.day_number}`, `Ngày ${state.game.day_number}`)
+  if (phase === 'hunter') return tr('Hunter’s shot', 'Phát súng của Thợ săn')
+  return tr('Ended', 'Kết thúc')
 }
 
 function friendlyError(error: unknown): string {
   const message = errorMessage(error)
-  if (message.includes('not_a_player')) return 'Only the players of this match may walk its village.'
-  if (message.includes('game_not_found')) return 'This hunt no longer exists.'
-  if (message.includes('not_authenticated')) return 'Please sign in again.'
+  if (message.includes('not_a_player'))
+    return tr(
+      'Only the players of this match may walk its village.',
+      'Chỉ người chơi trong ván này mới có thể dạo trong làng.',
+    )
+  if (message.includes('game_not_found'))
+    return tr('This hunt no longer exists.', 'Ván săn này không còn tồn tại.')
+  if (message.includes('not_authenticated'))
+    return tr('Please sign in again.', 'Vui lòng đăng nhập lại.')
   return message
 }
 
@@ -156,6 +218,8 @@ export default function VillagePage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const profileCharacter = useAuthStore((state) => state.profile?.character)
+  const lang = useLang()
+  const t = useT()
   const [state, setState] = useState<GameState | null>(null)
   const [mapKey, setMapKey] = useState<MapKey>('moonlit_village')
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -165,7 +229,9 @@ export default function VillagePage() {
   const [desktop, setDesktop] = useState(true)
   const [tryAnyway, setTryAnyway] = useState(false)
   const [cameraSettings, setCameraSettings] = useState<CameraSettings>(loadCameraSettings)
-  const [cameraOpen, setCameraOpen] = useState(false)
+  const [escOpen, setEscOpen] = useState(false)
+  const [pointerLocked, setPointerLocked] = useState(false)
+  const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
   const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [roleOpen, setRoleOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
@@ -176,6 +242,11 @@ export default function VillagePage() {
   const [cameraResetAt, setCameraResetAt] = useState(0)
   const revealShown = useRef<string | null>(null)
   const sendRef = useRef<((x: number, z: number, yaw: number) => void) | null>(null)
+  const lockEver = useRef(false)
+  const skipAutoPause = useRef(false)
+  const autoOpenedAt = useRef(0)
+  const escOpenRef = useRef(false)
+  const uiPausedRef = useRef(false)
 
   const locked = Boolean(
     state &&
@@ -202,7 +273,7 @@ export default function VillagePage() {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (event.key.toLowerCase() !== 'v') return
-      if (locked) return
+      if (locked || escOpen) return
       const target = event.target as HTMLElement | null
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
       setCameraSettings((settings) => ({
@@ -212,7 +283,66 @@ export default function VillagePage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [locked])
+  }, [locked, escOpen])
+
+  const requestPointer = useCallback(() => {
+    const canvas = canvasEl
+    if (!canvas) return
+    try {
+      const result = canvas.requestPointerLock()
+      if (result && typeof (result as Promise<void>).catch === 'function') {
+        void (result as Promise<void>).catch(() => {})
+      }
+    } catch {
+      // Outside a user gesture the browser refuses; clicking the village retries.
+    }
+  }, [canvasEl])
+
+  const releasePointer = useCallback(() => {
+    skipAutoPause.current = true
+    if (document.pointerLockElement) document.exitPointerLock()
+  }, [])
+
+  const resumePlay = useCallback(() => {
+    setEscOpen(false)
+    if (!locked) return
+    requestPointer()
+    // Chrome refuses a re-lock for ~1.25s after Escape releases it; retry once
+    // the cooldown has passed, while the keypress activation is still valid.
+    window.setTimeout(() => {
+      if (!document.pointerLockElement && !uiPausedRef.current) requestPointer()
+    }, 1300)
+  }, [locked, requestPointer])
+
+  useEffect(() => {
+    escOpenRef.current = escOpen
+  }, [escOpen])
+
+  useEffect(() => {
+    uiPausedRef.current = escOpen || roleOpen || chatOpen || reportsOpen || appearanceOpen
+  }, [escOpen, roleOpen, chatOpen, reportsOpen, appearanceOpen])
+
+  useEffect(() => {
+    if (!canvasEl) return
+    const onChange = () => {
+      const now = document.pointerLockElement === canvasEl
+      setPointerLocked(now)
+      if (now) {
+        lockEver.current = true
+        return
+      }
+      if (skipAutoPause.current) {
+        skipAutoPause.current = false
+        return
+      }
+      if (lockEver.current && locked && !escOpenRef.current) {
+        autoOpenedAt.current = performance.now()
+        setEscOpen(true)
+      }
+    }
+    document.addEventListener('pointerlockchange', onChange)
+    return () => document.removeEventListener('pointerlockchange', onChange)
+  }, [canvasEl, locked])
 
   const webglOk = useMemo(() => {
     try {
@@ -235,7 +365,7 @@ export default function VillagePage() {
     try {
       const next = await getGameState(code)
       if (!next) {
-        setError('This hunt no longer exists.')
+        setError(tr('This hunt no longer exists.', 'Ván săn này không còn tồn tại.'))
         setStatus('error')
         return
       }
@@ -435,7 +565,7 @@ export default function VillagePage() {
         map[reveal.user_id] = {
           color: FACTIONS[role.faction].color,
           kind: 'reveal',
-          label: role.name,
+          label: lang === 'vi' ? role.nameVi : role.name,
         }
       }
       return map
@@ -447,7 +577,7 @@ export default function VillagePage() {
           map[player.user_id] = {
             color: FACTIONS[role.faction].color,
             kind: 'self',
-            label: role.name,
+            label: lang === 'vi' ? role.nameVi : role.name,
           }
         }
         continue
@@ -458,12 +588,12 @@ export default function VillagePage() {
         map[player.user_id] = {
           color: role ? FACTIONS[role.faction].color : '#d85353',
           kind: 'pack',
-          label: role?.name ?? 'Wolf',
+          label: role ? (lang === 'vi' ? role.nameVi : role.name) : tr('Wolf', 'Sói'),
         }
       }
     }
     return map
-  }, [state, userId])
+  }, [state, userId, lang])
 
   const cinematicRequest = useMemo<VillageCinematic | null>(() => {
     if (!state?.me || !userId) return null
@@ -479,8 +609,8 @@ export default function VillagePage() {
         key: `${state.game.id}:n${state.game.night_number}:${last.action}:${last.target_user_id ?? 'none'}`,
         kind: fx.kind,
         color: fx.color,
-        title: own.name,
-        subtitle: fx.label,
+        title: lang === 'vi' ? own.nameVi : own.name,
+        subtitle: tr(fx.label[0], fx.label[1]),
       }
     }
     if (state.game.phase === 'hunter' && state.pending_hunter === userId) {
@@ -488,12 +618,12 @@ export default function VillagePage() {
         key: `${state.game.id}:hunter`,
         kind: 'shot',
         color: '#ffd98a',
-        title: own.name,
-        subtitle: 'Last shot',
+        title: lang === 'vi' ? own.nameVi : own.name,
+        subtitle: tr('Last shot', 'Phát súng cuối'),
       }
     }
     return null
-  }, [state, userId])
+  }, [state, userId, lang])
 
   const [cinematic, setCinematic] = useState<VillageCinematic | null>(null)
   const seenCinematics = useRef<Set<string>>(new Set())
@@ -639,42 +769,46 @@ export default function VillagePage() {
       const packIds = new Set((state.pack ?? []).map((member) => member.user_id))
       const isWolf = role.faction === 'werewolf'
       const wolfTargets = others.filter((player) => !packIds.has(player.user_id))
-      if (isWolf) add('kill', 'Pack vote', wolfTargets)
-      if (role.key === 'white_wolf' || role.key === 'assassin') add('kill', 'Night kill', others)
-      if (role.key === 'hunter') add('kill', 'Nightly shot', others)
+      if (isWolf) add('kill', t('Pack vote', 'Bỏ phiếu bầy sói'), wolfTargets)
+      if (role.key === 'white_wolf' || role.key === 'assassin')
+        add('kill', t('Night kill', 'Giết trong đêm'), others)
+      if (role.key === 'hunter') add('kill', t('Nightly shot', 'Phát súng đêm'), others)
       if (role.key === 'alpha_wolf' && !meState.used_override) {
-        add('override', 'Alpha override', wolfTargets)
+        add('override', t('Alpha override', 'Lệnh Sói đầu đàn'), wolfTargets)
       }
       if (role.key === 'wolf_assassin' && !meState.used_silent_kill) {
-        add('silent_kill', 'Silent kill', wolfTargets)
+        add('silent_kill', t('Silent kill', 'Ám sát lặng lẽ'), wolfTargets)
       }
-      if (role.key === 'corrupted_wolf') add('curse', 'Curse', others)
-      if (role.key === 'seer') add('inspect', 'Inspect', others)
+      if (role.key === 'corrupted_wolf') add('curse', t('Curse', 'Nguyền rủa'), others)
+      if (role.key === 'seer') add('inspect', t('Inspect', 'Điều tra'), others)
       if (role.key === 'guardian') {
         add(
           'protect',
-          'Raise a ward',
+          t('Raise a ward', 'Dựng kết giới'),
           rules?.guardian_allow_repeat
             ? alive
             : alive.filter((player) => player.user_id !== meState.guardian_last_target),
         )
       }
-      if (role.key === 'cupid') add('pair', 'Bind two lovers', others)
-      if (role.key === 'thief') add('swap', 'Exchange fates', others)
+      if (role.key === 'cupid') add('pair', t('Bind two lovers', 'Ghép hai người yêu'), others)
+      if (role.key === 'thief') add('swap', t('Exchange fates', 'Hoán đổi số phận'), others)
       if (role.key === 'alchemist') {
         const healingTonight = state.night.my_actions.some((action) => action.action === 'heal')
         const poisonTonight = state.night.my_actions.some((action) => action.action === 'poison')
-        if (!meState.used_heal && !poisonTonight) add('heal', 'Healing draught', alive)
-        if (!meState.used_poison && !healingTonight) add('poison', 'Poison vial', others)
+        if (!meState.used_heal && !poisonTonight)
+          add('heal', t('Healing draught', 'Thuốc hồi sinh'), alive)
+        if (!meState.used_poison && !healingTonight)
+          add('poison', t('Poison vial', 'Lọ độc dược'), others)
       }
     } else if (phase === 'day') {
-      if (state.day.stage === 'vote') add('vote', 'Cast ballot', others)
-      else if (state.day.stage === 'mayor') add('mayor', 'Mayoral ballot', others)
+      if (state.day.stage === 'vote') add('vote', t('Cast ballot', 'Bỏ phiếu'), others)
+      else if (state.day.stage === 'mayor')
+        add('mayor', t('Mayoral ballot', 'Phiếu bầu thị trưởng'), others)
     } else if (hunterTurn) {
-      add('shot', 'Last shot', others)
+      add('shot', t('Last shot', 'Phát súng cuối'), others)
     }
     return options
-  }, [state, userId])
+  }, [state, userId, lang])
 
   const canSkipNight = useMemo(() => {
     if (!state?.me || !state.me.is_alive || state.game.phase !== 'night') return false
@@ -756,17 +890,17 @@ export default function VillagePage() {
         setActionNotice(
           kind === 'vote'
             ? target
-              ? 'Your ballot is cast.'
-              : 'You abstained from the vote.'
+              ? tr('Your ballot is cast.', 'Lá phiếu của bạn đã được bỏ.')
+              : tr('You abstained from the vote.', 'Bạn đã bỏ phiếu trắng.')
             : kind === 'mayor'
-              ? 'Your mayoral ballot is cast.'
-            : kind === 'shot'
-              ? 'The last shot is fired.'
-              : kind === 'pair'
-                ? 'The bond is sealed.'
-                : kind === 'swap'
-                  ? 'Your fates are woven together.'
-                  : 'Your decision is sealed.',
+              ? tr('Your mayoral ballot is cast.', 'Phiếu bầu thị trưởng của bạn đã được bỏ.')
+              : kind === 'shot'
+                ? tr('The last shot is fired.', 'Phát súng cuối đã nổ.')
+                : kind === 'pair'
+                  ? tr('The bond is sealed.', 'Sợi dây đã được se lại.')
+                  : kind === 'swap'
+                    ? tr('Your fates are woven together.', 'Số phận của các người đã đan vào nhau.')
+                    : tr('Your decision is sealed.', 'Quyết định của bạn đã được niêm phong.'),
         )
         await refresh()
       } catch (err) {
@@ -799,7 +933,7 @@ export default function VillagePage() {
     setActionError(null)
     try {
       await readyDayVote(state.game.id)
-      setActionNotice('You are ready for the vote.')
+      setActionNotice(tr('You are ready for the vote.', 'Bạn đã sẵn sàng bỏ phiếu.'))
       await refresh()
     } catch (err) {
       setActionError(friendlyActionError(err))
@@ -807,6 +941,152 @@ export default function VillagePage() {
       setActionBusy(false)
     }
   }, [state, actionBusy, refresh])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)
+      ) {
+        return
+      }
+      const key = event.key
+
+      if (key === 'Escape') {
+        if (cinematic) return
+        event.preventDefault()
+        if (escOpen) {
+          // The same Escape that drops pointer lock must not instantly close
+          // the menu it just opened.
+          if (performance.now() - autoOpenedAt.current < 350) return
+          resumePlay()
+        } else if (roleOpen) {
+          setRoleOpen(false)
+        } else if (chatOpen) {
+          setChatOpen(false)
+        } else if (reportsOpen) {
+          setReportsOpen(false)
+        } else if (appearanceOpen) {
+          setAppearanceOpen(false)
+        } else {
+          setPicked(null)
+          setPairFirst(null)
+          releasePointer()
+          setEscOpen(true)
+        }
+        return
+      }
+
+      if (escOpen) return
+
+      if (key === 'Enter') {
+        if (picked) {
+          event.preventDefault()
+          void runAction(picked.kind, picked.userId, picked.secondId)
+          return
+        }
+        if (state?.game.phase === 'role_reveal' && !state.me?.is_confirmed) {
+          event.preventDefault()
+          if (roleOpen) void confirmMyRole()
+          else setRoleOpen(true)
+        }
+        return
+      }
+
+      if (key === 'Backspace' && picked) {
+        event.preventDefault()
+        setPicked(null)
+        setPairFirst(null)
+        return
+      }
+
+      if (key === 'r' || key === 'R') {
+        if (
+          state?.game.phase === 'day' &&
+          state.day.stage === 'discussion' &&
+          state.me?.is_alive &&
+          !state.day.my_ready
+        ) {
+          event.preventDefault()
+          void markReady()
+        }
+        return
+      }
+
+      if (key === 't' || key === 'T') {
+        if (state?.me) {
+          event.preventDefault()
+          releasePointer()
+          setChatOpen(true)
+        }
+        return
+      }
+
+      if (key === 'y' || key === 'Y') {
+        if (state?.me && state.reports.length > 0) {
+          event.preventDefault()
+          releasePointer()
+          setReportsOpen(true)
+        }
+        return
+      }
+
+      if (key === 'v' || key === 'V') {
+        if (locked && state?.me) {
+          event.preventDefault()
+          releasePointer()
+          setRoleOpen(true)
+        }
+        return
+      }
+
+      if (/^[1-9]$/.test(key)) {
+        const option = actionOptions[Number(key) - 1]
+        if (!option) return
+        event.preventDefault()
+        setChosenAction(option.kind)
+        setPicked(null)
+        setPairFirst(null)
+        return
+      }
+
+      if (key === '0' && state) {
+        if (state.game.phase === 'night' && canSkipNight) {
+          event.preventDefault()
+          void runAction('skip', null)
+        } else if (
+          state.game.phase === 'day' &&
+          state.day.stage === 'vote' &&
+          state.settings.allow_abstain
+        ) {
+          event.preventDefault()
+          void runAction('vote', null)
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [
+    escOpen,
+    locked,
+    cinematic,
+    roleOpen,
+    chatOpen,
+    reportsOpen,
+    appearanceOpen,
+    picked,
+    actionOptions,
+    canSkipNight,
+    state,
+    runAction,
+    markReady,
+    confirmMyRole,
+    requestPointer,
+    releasePointer,
+    resumePlay,
+  ])
 
   const handlePick = useCallback(
     (id: string) => {
@@ -907,7 +1187,7 @@ export default function VillagePage() {
   if (status === 'loading') {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-midnight">
-        <MoonLoader label="Walking into the village…" />
+        <MoonLoader label={t('Walking into the village…', 'Bước vào ngôi làng…')} />
       </div>
     )
   }
@@ -916,13 +1196,17 @@ export default function VillagePage() {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-midnight px-6">
         <div className="w-full max-w-md rounded-2xl border border-white/10 bg-charcoal/70 p-8 text-center backdrop-blur">
-          <p className="font-display text-2xl text-white">The village is out of reach</p>
-          <p className="mt-3 text-sm text-crimson">{error ?? 'Could not open this village.'}</p>
+          <p className="font-display text-2xl text-white">
+            {t('The village is out of reach', 'Không thể chạm tới ngôi làng')}
+          </p>
+          <p className="mt-3 text-sm text-crimson">
+            {error ?? t('Could not open this village.', 'Không thể mở ngôi làng này.')}
+          </p>
           <Link
             to={`/rooms/${code}`}
             className="mt-6 inline-flex items-center justify-center rounded-lg bg-gold px-5 py-2.5 text-sm font-medium text-midnight transition hover:brightness-110"
           >
-            Back to the lobby
+            {t('Back to the lobby', 'Về phòng chờ')}
           </Link>
         </div>
       </div>
@@ -934,19 +1218,27 @@ export default function VillagePage() {
       <div className="flex min-h-dvh items-center justify-center bg-midnight px-6">
         <div className="w-full max-w-md rounded-2xl border border-white/10 bg-charcoal/70 p-8 text-center backdrop-blur">
           <p className="font-display text-2xl text-white">
-            {webglOk ? 'The village needs a larger window' : 'This device cannot render the village'}
+            {webglOk
+              ? t('The village needs a larger window', 'Ngôi làng cần một cửa sổ lớn hơn')
+              : t('This device cannot render the village', 'Thiết bị này không thể hiển thị ngôi làng')}
           </p>
           <p className="mt-3 text-sm text-white/50">
             {webglOk
-              ? 'The 3D village is desktop-first. Open the village on a wider screen to take your seat.'
-              : 'WebGL is unavailable here, and the village is the only way to play. Try a desktop browser with hardware acceleration.'}
+              ? t(
+                  'The 3D village is desktop-first. Open the village on a wider screen to take your seat.',
+                  'Ngôi làng 3D được thiết kế cho máy tính. Hãy mở trên màn hình rộng hơn để vào chỗ ngồi.',
+                )
+              : t(
+                  'WebGL is unavailable here, and the village is the only way to play. Try a desktop browser with hardware acceleration.',
+                  'WebGL không khả dụng ở đây, và ngôi làng là cách duy nhất để chơi. Hãy thử trình duyệt trên máy tính có tăng tốc phần cứng.',
+                )}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
               to={`/rooms/${code}`}
               className="inline-flex items-center justify-center rounded-lg bg-gold px-5 py-2.5 text-sm font-medium text-midnight transition hover:brightness-110"
             >
-              Back to the lobby
+              {t('Back to the lobby', 'Về phòng chờ')}
             </Link>
             {webglOk && (
               <button
@@ -954,7 +1246,7 @@ export default function VillagePage() {
                 onClick={() => setTryAnyway(true)}
                 className="rounded-lg border border-white/15 px-5 py-2.5 text-sm text-white/70 transition hover:border-white/30 hover:text-white"
               >
-                Try the village anyway
+                {t('Try the village anyway', 'Vẫn thử vào làng')}
               </button>
             )}
           </div>
@@ -971,9 +1263,17 @@ export default function VillagePage() {
     state.pack?.filter((member) => member.user_id !== userId).map((member) => member.username) ??
     []
   const ended = state.game.phase === 'ended'
+  const winnerFaction =
+    ended && state.game.winner_faction
+      ? FACTIONS[state.game.winner_faction as Faction]
+      : null
   const winner =
     ended && state.game.winner_faction
-      ? (FACTIONS[state.game.winner_faction as Faction]?.label ?? state.game.winner_faction)
+      ? winnerFaction
+        ? lang === 'vi'
+          ? winnerFaction.labelVi
+          : winnerFaction.label
+        : state.game.winner_faction
       : null
   const pickableIds = (() => {
     if (!activeAction) return null
@@ -984,9 +1284,17 @@ export default function VillagePage() {
     }
     return activeAction.targets
   })()
-  // Only the wolf's own client ever sees the beast: transforming is gated on
-  // the owner's hunt cinematic, so other clients never learn the role.
-  const wolfForm = Boolean(myRole && myRole.faction === 'werewolf' && cinematic?.kind === 'hunt')
+  const nightNow = state.game.phase === 'night' || state.game.phase === 'hunter'
+  // Only wolf eyes ever see the beast: the pack is shown in wolf form to itself
+  // during the night, while every other client keeps the ordinary models.
+  const isWolfViewer = Boolean(myRole && myRole.faction === 'werewolf')
+  const wolfIds =
+    isWolfViewer && nightNow && me
+      ? new Set<string>([
+          ...(userId ? [userId] : []),
+          ...(state.pack ?? []).map((member) => member.user_id),
+        ])
+      : null
   const pickedPlayer = picked
     ? state.players.find((player) => player.user_id === picked.userId)
     : null
@@ -1007,16 +1315,55 @@ export default function VillagePage() {
     dayDeadline && Number.isFinite(dayDeadline)
       ? Math.max(0, Math.ceil((dayDeadline - nowTs) / 1000))
       : null
-  const showVotes = state.game.phase === 'day' && state.day.stage === 'vote'
+  const packHunt = state.game.phase === 'night' && state.night.call === 'pack'
+  const showVotes =
+    (state.game.phase === 'day' && state.day.stage === 'vote') || (isWolfViewer && packHunt)
   const voteCounts: Record<string, number> = {}
   for (const tally of state.day.votes) voteCounts[tally.user_id] = tally.votes
+  if (isWolfViewer && packHunt) {
+    for (const ballot of state.night.pack_votes ?? []) {
+      if (ballot.target_user_id) {
+        voteCounts[ballot.target_user_id] = (voteCounts[ballot.target_user_id] ?? 0) + 1
+      }
+    }
+  }
+  const packBallots = state.night.pack_votes ?? []
+  const packVoterIds = [
+    ...(me?.is_alive && userId ? [userId] : []),
+    ...(state.pack ?? []).filter((member) => member.is_alive).map((member) => member.user_id),
+  ]
+  const packChoiceOf = (id: string) =>
+    packBallots.find((ballot) => ballot.user_id === id)?.target_user_id ?? null
+  const playerNameOf = (id: string | null) =>
+    id ? state.players.find((player) => player.user_id === id)?.username ?? '?' : null
+  const packChosen = packVoterIds.filter((id) => packChoiceOf(id)).length
+  const packTargets = new Set(
+    packVoterIds.map((id) => packChoiceOf(id)).filter((id): id is string => Boolean(id)),
+  )
+  const packUnited =
+    packVoterIds.length > 0 && packChosen === packVoterIds.length && packTargets.size === 1
   const myMayorTarget = state.day.my_mayor_vote
     ? state.players.find((player) => player.user_id === state.day.my_mayor_vote) ?? null
     : null
 
+  const uiPaused = escOpen || roleOpen || chatOpen || reportsOpen || appearanceOpen
+
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#050811]">
-      <div className="absolute inset-0">
+      <div
+        className="absolute inset-0"
+        onContextMenu={(event) => event.preventDefault()}
+        onPointerDown={(event) => {
+          if (event.button === 2 && picked) {
+            setPicked(null)
+            setPairFirst(null)
+            return
+          }
+          if (event.button !== 0) return
+          if (!locked || !desktop || uiPaused || pointerLocked) return
+          requestPointer()
+        }}
+      >
         <VillageScene
           phase={state.game.phase as VillagePhase}
           players={scenePlayers}
@@ -1029,8 +1376,10 @@ export default function VillagePage() {
           worldFx={worldFx}
           onCinematicDone={finishCinematic}
           onMove={onMove}
-          wolfForm={wolfForm}
+          wolfIds={wolfIds}
           locked={locked}
+          paused={uiPaused}
+          onCanvasReady={setCanvasEl}
           pickableIds={pickableIds}
           selectedId={selectedId}
           aimedId={aimedId}
@@ -1068,10 +1417,21 @@ export default function VillagePage() {
               </span>
             ) : (
               <span className="rounded-full border border-white/10 bg-black/60 px-3 py-1 text-[10px] text-white/45 backdrop-blur">
-                Move the mouse to aim · left-click to choose
+                {t('Move the mouse to aim · left-click to choose', 'Di chuột để nhắm · nhấn chuột trái để chọn')}
               </span>
             )}
           </div>
+        </div>
+      )}
+
+      {locked && desktop && !pointerLocked && !uiPaused && (
+        <div className="pointer-events-none absolute bottom-32 left-1/2 z-20 -translate-x-1/2">
+          <span className="rounded-full border border-white/15 bg-black/70 px-4 py-1.5 text-[11px] text-white/60 backdrop-blur">
+            {t(
+              'Click the village to capture the mouse · ESC opens the menu',
+              'Nhấp vào làng để khóa chuột · ESC mở menu',
+            )}
+          </span>
         </div>
       )}
 
@@ -1096,7 +1456,7 @@ export default function VillagePage() {
               onClick={finishCinematic}
               className="rounded-md border border-white/20 px-2 py-0.5 text-[10px] text-white/60 transition hover:border-white/40 hover:text-white"
             >
-              Skip · Esc
+              {t('Skip · Esc', 'Bỏ qua · Esc')}
             </button>
           </div>
         </div>
@@ -1111,15 +1471,15 @@ export default function VillagePage() {
           <div className="flex flex-col items-center gap-1 rounded-2xl border border-gold/30 bg-black/75 px-5 py-2 text-center backdrop-blur">
             <div className="flex items-center gap-2 text-[11px]">
               <span className="tracking-[0.2em] text-gold/80 uppercase">
-                Day {state.game.day_number}
+                {t('Day', 'Ngày')} {state.game.day_number}
               </span>
               <span className="text-white/25">·</span>
               <span className="font-display text-sm text-gold">
                 {dayStage === 'mayor'
-                  ? 'Mayoral election'
+                  ? t('Mayoral election', 'Bầu thị trưởng')
                   : dayStage === 'discussion'
-                    ? 'Discussion'
-                    : 'Exile vote'}
+                    ? t('Discussion', 'Thảo luận')
+                    : t('Exile vote', 'Bỏ phiếu lưu đày')}
               </span>
               {daySecondsLeft !== null && (
                 <span className="font-mono text-[10px] text-white/45">
@@ -1130,23 +1490,35 @@ export default function VillagePage() {
             </div>
             <div className="text-[10px] text-white/55">
               {(state.summary.deaths ?? []).length > 0
-                ? `${(state.summary.deaths ?? []).map((death) => death.username).join(', ')} ${
-                    (state.summary.deaths ?? []).length === 1 ? 'was' : 'were'
-                  } found dead`
-                : 'No one perished in the night'}
+                ? lang === 'vi'
+                  ? `${(state.summary.deaths ?? []).map((death) => death.username).join(', ')} được phát hiện đã chết`
+                  : `${(state.summary.deaths ?? []).map((death) => death.username).join(', ')} ${
+                      (state.summary.deaths ?? []).length === 1 ? 'was' : 'were'
+                    } found dead`
+                : t('No one perished in the night', 'Không ai bỏ mạng trong đêm')}
               {' · '}
               {dayStage === 'mayor'
-                ? `${state.day.mayor_submitted}/${state.day.mayor_required} ballots`
+                ? lang === 'vi'
+                  ? `${state.day.mayor_submitted}/${state.day.mayor_required} phiếu`
+                  : `${state.day.mayor_submitted}/${state.day.mayor_required} ballots`
                 : dayStage === 'discussion'
-                  ? `${state.day.ready}/${state.day.ready_required} ready`
-                  : `${state.day.submitted}/${state.day.required} ballots`}
+                  ? lang === 'vi'
+                    ? `${state.day.ready}/${state.day.ready_required} đã sẵn sàng`
+                    : `${state.day.ready}/${state.day.ready_required} ready`
+                  : lang === 'vi'
+                    ? `${state.day.submitted}/${state.day.required} phiếu`
+                    : `${state.day.submitted}/${state.day.required} ballots`}
             </div>
             <div className="text-[10px]">
               {mayor ? (
-                <span className="text-gold/80">Mayor · {mayor.username}</span>
+                <span className="text-gold/80">
+                  {t('Mayor', 'Thị trưởng')} · {mayor.username}
+                </span>
               ) : (
                 <span className="text-white/35">
-                  {dayStage === 'mayor' ? 'The chain is unclaimed' : 'No mayor sits'}
+                  {dayStage === 'mayor'
+                    ? t('The chain is unclaimed', 'Dây chuyền chưa có chủ')
+                    : t('No mayor sits', 'Chưa có thị trưởng')}
                 </span>
               )}
             </div>
@@ -1168,17 +1540,20 @@ export default function VillagePage() {
           >
             <div className="flex items-center gap-2 text-[11px]">
               <span className="text-[9px] tracking-[0.22em] uppercase opacity-70">
-                {state.night.mine ? 'Your call' : 'Night call'}
+                {state.night.mine ? t('Your call', 'Lượt của bạn') : t('Night call', 'Gọi đêm')}
               </span>
               <span className="font-display text-sm">
-                {state.night.call_label ?? 'The night is quiet'}
+                {nightCallLabel(
+                  state.night.call,
+                  state.night.call_label ?? t('The night is quiet', 'Đêm yên tĩnh'),
+                )}
               </span>
             </div>
             <div className="flex items-center gap-1">
               {state.night.plan.map((call, index) => (
                 <span
                   key={call.key}
-                  title={call.label}
+                  title={nightCallLabel(call.key, call.label)}
                   className={`h-1 w-5 rounded-full ${
                     index < state.night.step
                       ? 'bg-gold/45'
@@ -1207,14 +1582,20 @@ export default function VillagePage() {
           >
             <div className="rounded-full border border-crimson/30 bg-black/70 px-4 py-1.5 text-[11px] text-crimson/90 backdrop-blur">
               {state.day_summary.executed
-                ? `${state.day_summary.executed.username} was exiled`
+                ? lang === 'vi'
+                  ? `${state.day_summary.executed.username} bị lưu đày`
+                  : `${state.day_summary.executed.username} was exiled`
                 : state.day_summary.tied
-                  ? 'The vote was tied'
-                  : 'No clear verdict'}
+                  ? t('The vote was tied', 'Bỏ phiếu hòa')
+                  : t('No clear verdict', 'Không có phán quyết rõ ràng')}
               {(state.day_summary.extra_deaths?.length ?? 0) > 0 &&
-                ` · the last shot took ${(state.day_summary.extra_deaths ?? [])
-                  .map((death) => death.username)
-                  .join(', ')}`}
+                (lang === 'vi'
+                  ? ` · phát súng cuối đã hạ ${(state.day_summary.extra_deaths ?? [])
+                      .map((death) => death.username)
+                      .join(', ')}`
+                  : ` · the last shot took ${(state.day_summary.extra_deaths ?? [])
+                      .map((death) => death.username)
+                      .join(', ')}`)}
             </div>
           </div>
         )}
@@ -1226,13 +1607,21 @@ export default function VillagePage() {
         >
           <div className="rounded-2xl border border-gold/40 bg-black/80 p-4 text-center backdrop-blur">
             <p className="text-[10px] tracking-[0.2em] text-white/35 uppercase">
-              {PICK_VERBS[picked.kind]}
+              {tr(PICK_VERBS[picked.kind][0], PICK_VERBS[picked.kind][1])}
             </p>
             <p className="mt-1 font-display text-xl text-white">
               {pickedSecond
                 ? `${pickedPlayer.username} & ${pickedSecond.username}?`
                 : `${pickedPlayer.username}?`}
             </p>
+            {picked.kind === 'kill' && isWolfViewer && (
+              <p className="mt-1 text-[10px] leading-relaxed text-crimson/75">
+                {t(
+                  'Every wolf must mark the same soul, or no one is hunted tonight.',
+                  'Cả bầy phải chọn cùng một người, nếu chia rẽ đêm nay sẽ không ai bị săn.',
+                )}
+              </p>
+            )}
             {actionError && <p className="mt-2 text-[11px] text-crimson">{actionError}</p>}
             <div className="mt-3 flex justify-center gap-2">
               <button
@@ -1241,7 +1630,8 @@ export default function VillagePage() {
                 disabled={actionBusy}
                 className="rounded-lg bg-gold px-4 py-2 text-xs font-medium text-midnight transition hover:brightness-110 disabled:opacity-50"
               >
-                {actionBusy ? 'Sealing…' : 'Confirm'}
+                {actionBusy ? t('Sealing…', 'Đang niêm phong…') : t('Confirm', 'Xác nhận')}
+                <Kbd>Enter</Kbd>
               </button>
               <button
                 type="button"
@@ -1251,7 +1641,8 @@ export default function VillagePage() {
                 }}
                 className="rounded-lg border border-white/15 px-4 py-2 text-xs text-white/60 transition hover:border-white/35 hover:text-white"
               >
-                Cancel
+                {t('Cancel', 'Huỷ')}
+                <Kbd>⌫</Kbd>
               </button>
             </div>
           </div>
@@ -1261,7 +1652,219 @@ export default function VillagePage() {
       {pairFirst && !picked && (
         <div className="pointer-events-none absolute bottom-44 left-1/2 z-20 -translate-x-1/2">
           <div className="rounded-full border border-gold/40 bg-black/75 px-4 py-1.5 text-[11px] text-gold/90 backdrop-blur">
-            First soul chosen — aim at the second lover and left-click
+            {t(
+              'First soul chosen — aim at the second lover and left-click',
+              'Đã chọn người đầu tiên — nhắm vào người yêu thứ hai và nhấn chuột trái',
+            )}
+          </div>
+        </div>
+      )}
+
+      {escOpen && (
+        <div
+          className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={resumePlay}
+        >
+          <div
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-white/12 bg-charcoal/95 p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg tracking-[0.2em] text-gold uppercase">
+                {t('Paused', 'Tạm dừng')}
+              </h2>
+              <span className="font-mono text-[10px] tracking-[0.25em] text-white/35">
+                {state.game.room_code}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={resumePlay}
+              className="mt-3 w-full rounded-lg bg-gold px-4 py-2.5 text-xs font-medium text-midnight transition hover:brightness-110"
+            >
+              {t('Continue', 'Tiếp tục')}
+              <Kbd>ESC</Kbd>
+            </button>
+
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {me && myRole && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEscOpen(false)
+                    setRoleOpen(true)
+                  }}
+                  className="rounded-lg border border-white/12 px-3 py-2 text-left text-xs text-white/75 transition hover:border-white/30 hover:text-white"
+                >
+                  {t('Your role', 'Vai trò của bạn')}
+                  <Kbd>V</Kbd>
+                </button>
+              )}
+              {me && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEscOpen(false)
+                    setChatOpen(true)
+                  }}
+                  className="rounded-lg border border-white/12 px-3 py-2 text-left text-xs text-white/75 transition hover:border-white/30 hover:text-white"
+                >
+                  {t('Chat', 'Trò chuyện')}
+                  <Kbd>T</Kbd>
+                </button>
+              )}
+              {me && state.reports.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEscOpen(false)
+                    setReportsOpen(true)
+                  }}
+                  className="rounded-lg border border-white/12 px-3 py-2 text-left text-xs text-white/75 transition hover:border-white/30 hover:text-white"
+                >
+                  {t('Whispers', 'Thì thầm')}
+                  <Kbd>Y</Kbd>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setEscOpen(false)
+                  setAppearanceOpen(true)
+                }}
+                className="rounded-lg border border-white/12 px-3 py-2 text-left text-xs text-white/75 transition hover:border-white/30 hover:text-white"
+              >
+                {t('Appearance', 'Ngoại hình')}
+              </button>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-[11px] text-white/65">
+              <span>{t('Language', 'Ngôn ngữ')}</span>
+              <LangToggle compact />
+            </div>
+
+            <div className="mt-4 rounded-xl border border-white/10 bg-black/40 p-3 text-[11px] text-white/65">
+              <p className="text-[10px] tracking-[0.2em] text-white/35 uppercase">
+                {t('Camera', 'Góc nhìn')}
+              </p>
+              {locked ? (
+                <p className="mt-2 text-[10px] leading-relaxed text-white/35">
+                  {t(
+                    'Seated in a match the view is always first-person and follows the captured mouse.',
+                    'Trong ván, góc nhìn luôn là người thứ nhất và đi theo chuột đã khóa.',
+                  )}
+                </p>
+              ) : (
+                <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-black/40 p-1">
+                  {(['third', 'first'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setCameraSettings((settings) => ({ ...settings, mode }))}
+                      className={`rounded-md px-2 py-1.5 text-[10px] tracking-[0.08em] uppercase transition ${
+                        cameraSettings.mode === mode
+                          ? 'bg-gold/20 text-gold'
+                          : 'text-white/55 hover:text-white'
+                      }`}
+                    >
+                      {mode === 'third'
+                        ? t('Third person', 'Người thứ ba')
+                        : t('First person', 'Người thứ nhất')}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <label className="mt-3 block">
+                <span className="flex items-center justify-between">
+                  <span>{t('Mouse sensitivity', 'Độ nhạy chuột')}</span>
+                  <span className="text-white/40">{cameraSettings.sensitivity.toFixed(1)}×</span>
+                </span>
+                <input
+                  type="range"
+                  min={0.4}
+                  max={2}
+                  step={0.1}
+                  value={cameraSettings.sensitivity}
+                  onChange={(event) =>
+                    setCameraSettings((settings) => ({
+                      ...settings,
+                      sensitivity: Number(event.target.value),
+                    }))
+                  }
+                  className="mt-1 w-full accent-gold"
+                />
+              </label>
+              <label className="mt-3 flex items-center justify-between">
+                <span>{t('Invert vertical look', 'Đảo chiều nhìn dọc')}</span>
+                <input
+                  type="checkbox"
+                  checked={cameraSettings.invertY}
+                  onChange={(event) =>
+                    setCameraSettings((settings) => ({
+                      ...settings,
+                      invertY: event.target.checked,
+                    }))
+                  }
+                  className="h-3.5 w-3.5 accent-gold"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setCameraResetAt(Date.now())}
+                className="mt-3 w-full rounded-lg border border-white/15 px-3 py-1.5 text-white/70 transition hover:border-white/30 hover:text-white"
+              >
+                {t('Reset view', 'Đặt lại góc nhìn')}
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-white/10 bg-black/40 p-3 text-[10px] leading-relaxed text-white/45">
+              <p className="text-[10px] tracking-[0.2em] text-white/35 uppercase">
+                {t('Controls', 'Điều khiển')}
+              </p>
+              <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
+                <li>
+                  <span className="text-white/70">WASD</span> {t('move', 'di chuyển')}
+                </li>
+                <li>
+                  <span className="text-white/70">Enter</span> {t('confirm', 'xác nhận')}
+                </li>
+                <li>
+                  <span className="text-white/70">⌫</span> {t('cancel', 'huỷ chọn')}
+                </li>
+                <li>
+                  <span className="text-white/70">R</span> {t('ready', 'sẵn sàng')}
+                </li>
+                <li>
+                  <span className="text-white/70">T / Y</span> {t('chat / whispers', 'chat / thì thầm')}
+                </li>
+                <li>
+                  <span className="text-white/70">V</span> {t('role card', 'thẻ vai trò')}
+                </li>
+                <li>
+                  <span className="text-white/70">1–9</span> {t('pick an action', 'chọn hành động')}
+                </li>
+                <li>
+                  <span className="text-white/70">0</span> {t('abstain', 'bỏ lượt')}
+                </li>
+              </ul>
+              <p className="mt-2 text-white/30">
+                {t(
+                  'Right-click backs out of a target. The mouse stays captured while you play; ESC always returns it.',
+                  'Nhấn chuột phải để bỏ mục tiêu. Chuột được khóa trong lúc chơi; ESC luôn trả chuột về.',
+                )}
+              </p>
+            </div>
+
+            {state.game.is_practice && (
+              <button
+                type="button"
+                onClick={() => void leavePractice()}
+                disabled={leaving}
+                className="mt-4 w-full rounded-lg border border-crimson/40 bg-crimson/10 px-4 py-2 text-xs text-crimson transition hover:brightness-110 disabled:opacity-50"
+              >
+                {leaving ? t('Leaving…', 'Đang rời…') : t('Leave practice', 'Rời luyện tập')}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1287,7 +1890,7 @@ export default function VillagePage() {
               onClick={() => setAppearanceOpen(false)}
               className="mt-3 w-full rounded-lg border border-white/15 bg-black/60 px-4 py-2 text-xs text-white/70 backdrop-blur transition hover:border-white/35 hover:text-white"
             >
-              Back to the village
+              {t('Back to the village', 'Về làng')}
             </button>
           </div>
         </div>
@@ -1329,7 +1932,7 @@ export default function VillagePage() {
               onClick={() => setChatOpen(false)}
               className="mt-2 w-full rounded-lg border border-white/15 bg-black/60 px-4 py-2 text-xs text-white/70 backdrop-blur transition hover:border-white/35 hover:text-white"
             >
-              Close whispers
+              {t('Close whispers', 'Đóng lời thì thầm')}
             </button>
           </div>
         </div>
@@ -1344,9 +1947,13 @@ export default function VillagePage() {
             className="h-fit w-full max-w-sm rounded-2xl border border-white/10 bg-charcoal/85 p-5 backdrop-blur"
             onClick={(event) => event.stopPropagation()}
           >
-            <h2 className="font-display text-lg text-gold">Whispers &amp; visions</h2>
+            <h2 className="font-display text-lg text-gold">
+              {t('Whispers & visions', 'Lời thì thầm & thị kiến')}
+            </h2>
             {state.reports.length === 0 ? (
-              <p className="mt-3 text-xs text-white/45">No private readings yet.</p>
+              <p className="mt-3 text-xs text-white/45">
+                {t('No private readings yet.', 'Chưa có thông tin riêng nào.')}
+              </p>
             ) : (
               <ul className="mt-3 flex flex-col gap-2">
                 {state.reports.slice(0, 8).map((report, index) => (
@@ -1357,7 +1964,7 @@ export default function VillagePage() {
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs text-white/85">{report.title}</p>
                       <span className="text-[9px] tracking-[0.2em] text-white/30 uppercase">
-                        Night {report.night}
+                        {t('Night', 'Đêm')} {report.night}
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] leading-relaxed text-white/50">{report.body}</p>
@@ -1370,7 +1977,7 @@ export default function VillagePage() {
               onClick={() => setReportsOpen(false)}
               className="mt-3 w-full rounded-lg border border-white/15 px-4 py-2 text-xs text-white/70 transition hover:border-white/35 hover:text-white"
             >
-              Back to the village
+              {t('Back to the village', 'Về làng')}
             </button>
           </section>
         </div>
@@ -1390,12 +1997,14 @@ export default function VillagePage() {
               <span className="text-gold">{phaseLabel(state)}</span>
               <span className="text-white/20">·</span>
               <span>
-                {aliveCount}/{state.players.length} standing
+                {aliveCount}/{state.players.length} {t('standing', 'còn sống')}
               </span>
               {winner && (
                 <>
                   <span className="text-white/20">·</span>
-                  <span className="text-emerald-300">{winner} prevailed</span>
+                  <span className="text-emerald-300">
+                    {winner} {t('prevailed', 'giành chiến thắng')}
+                  </span>
                 </>
               )}
             </div>
@@ -1404,7 +2013,7 @@ export default function VillagePage() {
             <div className="flex flex-wrap items-center justify-end gap-2">
               {state.game.is_practice && (
                 <span className="rounded-full border border-moonlight/40 bg-moonlight/10 px-3 py-1 text-[10px] tracking-[0.15em] text-moonlight uppercase">
-                  AI practice
+                  {t('AI practice', 'Luyện tập AI')}
                 </span>
               )}
               {state.game.is_practice && (
@@ -1414,117 +2023,48 @@ export default function VillagePage() {
                   disabled={leaving}
                   className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/70 backdrop-blur transition hover:border-white/35 hover:text-white disabled:opacity-50"
                 >
-                  {leaving ? 'Leaving…' : 'Leave practice'}
+                  {leaving ? t('Leaving…', 'Đang rời…') : t('Leave practice', 'Rời luyện tập')}
                 </button>
               )}
               <VoiceBar roomCode={state.game.room_code} canSpeak={Boolean(state.me?.is_alive)} />
+              <button
+                type="button"
+                onClick={() => {
+                  releasePointer()
+                  setEscOpen(true)
+                }}
+                className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
+              >
+                {t('Menu', 'Menu')}
+                <Kbd>ESC</Kbd>
+              </button>
               {me && myRole && (
                 <button
                   type="button"
-                  onClick={() => setChatOpen(true)}
+                  onClick={() => {
+                    releasePointer()
+                    setChatOpen(true)
+                  }}
                   className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
                 >
-                  Chat
+                  {t('Chat', 'Trò chuyện')}
+                  <Kbd>T</Kbd>
                 </button>
               )}
               {me && state.reports.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setReportsOpen(true)}
+                  onClick={() => {
+                    releasePointer()
+                    setReportsOpen(true)
+                  }}
                   className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
                 >
-                  Whispers
+                  {t('Whispers', 'Thì thầm')}
+                  <Kbd>Y</Kbd>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setAppearanceOpen(true)}
-                className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
-              >
-                Appearance
-              </button>
-              <button
-                type="button"
-                onClick={() => setCameraOpen((open) => !open)}
-                aria-expanded={cameraOpen}
-                className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
-              >
-                Camera
-              </button>
             </div>
-            {cameraOpen && (
-              <div className="pointer-events-auto w-64 rounded-xl border border-white/10 bg-black/70 p-4 text-[11px] text-white/65 backdrop-blur">
-                <p className="text-[10px] tracking-[0.2em] text-white/35 uppercase">
-                  Camera
-                </p>
-                <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-black/40 p-1">
-                  {(['third', 'first'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() =>
-                        setCameraSettings((settings) => ({ ...settings, mode }))
-                      }
-                      className={`rounded-md px-2 py-1.5 text-[10px] tracking-[0.08em] uppercase transition ${
-                        cameraSettings.mode === mode
-                          ? 'bg-gold/20 text-gold'
-                          : 'text-white/55 hover:text-white'
-                      }`}
-                    >
-                      {mode === 'third' ? 'Third person' : 'First person'}
-                    </button>
-                  ))}
-                </div>
-                <label className="mt-3 block">
-                  <span className="flex items-center justify-between">
-                    <span>Mouse sensitivity</span>
-                    <span className="text-white/40">
-                      {cameraSettings.sensitivity.toFixed(1)}×
-                    </span>
-                  </span>
-                  <input
-                    type="range"
-                    min={0.4}
-                    max={2}
-                    step={0.1}
-                    value={cameraSettings.sensitivity}
-                    onChange={(event) =>
-                      setCameraSettings((settings) => ({
-                        ...settings,
-                        sensitivity: Number(event.target.value),
-                      }))
-                    }
-                    className="mt-1 w-full accent-gold"
-                  />
-                </label>
-                <label className="mt-3 flex items-center justify-between">
-                  <span>Invert vertical drag</span>
-                  <input
-                    type="checkbox"
-                    checked={cameraSettings.invertY}
-                    onChange={(event) =>
-                      setCameraSettings((settings) => ({
-                        ...settings,
-                        invertY: event.target.checked,
-                      }))
-                    }
-                    className="h-3.5 w-3.5 accent-gold"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setCameraResetAt(Date.now())}
-                  className="mt-3 w-full rounded-lg border border-white/15 px-3 py-1.5 text-white/70 transition hover:border-white/30 hover:text-white"
-                >
-                  Reset view
-                </button>
-                <p className="mt-3 text-[10px] leading-relaxed text-white/30">
-                  Seated in a match the view is first-person and follows the mouse — left-click
-                  seals the soul under the crosshair. In free roam, drag to orbit, scroll zooms in
-                  third person, and V swaps views. The camera pulls in near walls and buildings.
-                </p>
-              </div>
-            )}
           </div>
         </div>
 
@@ -1545,9 +2085,11 @@ export default function VillagePage() {
                 data-day-ready-panel
                 className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/60 px-2.5 py-2 backdrop-blur"
               >
-                <span className="text-[11px] text-white/70">Council discussion</span>
+                <span className="text-[11px] text-white/70">
+                  {t('Council discussion', 'Hội đồng thảo luận')}
+                </span>
                 <span className="text-[10px] text-white/35">
-                  {state.day.ready}/{state.day.ready_required} ready
+                  {state.day.ready}/{state.day.ready_required} {t('ready', 'đã sẵn sàng')}
                 </span>
                 {me?.is_alive ? (
                   <>
@@ -1558,24 +2100,30 @@ export default function VillagePage() {
                       disabled={actionBusy || state.day.my_ready}
                       className="rounded-md border border-gold/50 bg-gold/10 px-2.5 py-1 text-[10px] text-gold transition hover:brightness-110 disabled:opacity-50"
                     >
-                      {state.day.my_ready ? 'Ready — waiting' : 'I am ready'}
+                      {state.day.my_ready
+                        ? t('Ready — waiting', 'Sẵn sàng — đang chờ')
+                        : t('I am ready', 'Tôi đã sẵn sàng')}
+                      {!state.day.my_ready && <Kbd>R</Kbd>}
                     </button>
                     <button
                       type="button"
                       onClick={() => setChatOpen(true)}
                       className="rounded-md border border-white/12 px-2.5 py-1 text-[10px] text-white/55 transition hover:border-white/30 hover:text-white"
                     >
-                      Speak
+                      {t('Speak', 'Nói chuyện')}
+                      <Kbd>T</Kbd>
                     </button>
                   </>
                 ) : (
-                  <span className="text-[10px] text-white/35">The dead watch in silence.</span>
+                  <span className="text-[10px] text-white/35">
+                    {t('The dead watch in silence.', 'Người đã khuất lặng lẽ dõi theo.')}
+                  </span>
                 )}
               </div>
             )}
             {activeAction && actionOptions.length > 0 && (
               <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-black/60 px-2.5 py-2 backdrop-blur">
-                {actionOptions.map((option) => {
+                {actionOptions.map((option, index) => {
                   const active = option.kind === activeAction.kind
                   return (
                     <button
@@ -1594,6 +2142,7 @@ export default function VillagePage() {
                       }`}
                     >
                       {option.label}
+                      <Kbd>{index + 1}</Kbd>
                     </button>
                   )
                 })}
@@ -1604,7 +2153,8 @@ export default function VillagePage() {
                     disabled={actionBusy}
                     className="rounded-md border border-white/12 px-2.5 py-1 text-[10px] text-white/45 transition hover:border-white/30 hover:text-white disabled:opacity-40"
                   >
-                    Abstain
+                    {t('Abstain', 'Bỏ lượt')}
+                    <Kbd>0</Kbd>
                   </button>
                 )}
                 {state.game.phase === 'day' &&
@@ -1616,13 +2166,14 @@ export default function VillagePage() {
                     disabled={actionBusy}
                     className="rounded-md border border-white/12 px-2.5 py-1 text-[10px] text-white/45 transition hover:border-white/30 hover:text-white disabled:opacity-40"
                   >
-                    Abstain
+                    {t('Abstain', 'Bỏ phiếu trắng')}
+                    <Kbd>0</Kbd>
                   </button>
                 )}
                 <span className="ml-1 text-[10px] text-white/35">
                   {dayStage === 'mayor'
-                    ? 'face a candidate · left-click to elect'
-                    : 'move the mouse to aim · left-click to choose'}
+                    ? t('face a candidate · left-click to elect', 'nhìn về ứng viên · nhấn chuột trái để bầu')
+                    : t('move the mouse to aim · left-click to choose', 'di chuột để nhắm · nhấn chuột trái để chọn')}
                 </span>
               </div>
             )}
@@ -1633,25 +2184,45 @@ export default function VillagePage() {
                     {state.night.mine ? (
                       state.night.my_actions.length > 0 ? (
                         <>
-                          <span className="text-gold">Your decision is sealed.</span> The night
-                          will resolve once every called role has answered.
+                          <span className="text-gold">
+                            {t('Your decision is sealed.', 'Quyết định của bạn đã được niêm phong.')}
+                          </span>{' '}
+                          {t(
+                            'The night will resolve once every called role has answered.',
+                            'Đêm sẽ kết thúc khi mọi vai trò được gọi đã trả lời.',
+                          )}
                         </>
                       ) : (
                         <>
-                          <span className="text-gold">You are called.</span>{' '}
+                          <span className="text-gold">{t('You are called.', 'Bạn được gọi.')}</span>{' '}
                           {state.night.handler === 'pair_lovers'
-                            ? 'Turn the camera toward the first soul and left-click, then the second, to bind them as lovers.'
+                            ? t(
+                                'Turn the camera toward the first soul and left-click, then the second, to bind them as lovers.',
+                                'Xoay góc nhìn về linh hồn đầu tiên và nhấn chuột trái, rồi đến người thứ hai, để ghép họ thành đôi.',
+                              )
                             : state.night.handler === 'swap_roles'
-                              ? 'Turn the camera toward the soul whose fate you would take, then left-click.'
-                              : 'Move the mouse to aim at a glowing figure, then left-click — or abstain.'}
+                              ? t(
+                                  'Turn the camera toward the soul whose fate you would take, then left-click.',
+                                  'Xoay góc nhìn về linh hồn mà bạn muốn đổi số phận, rồi nhấn chuột trái.',
+                                )
+                              : t(
+                                  'Move the mouse to aim at a glowing figure, then left-click — or abstain.',
+                                  'Di chuột để nhắm vào một bóng người phát sáng, rồi nhấn chuột trái — hoặc bỏ lượt.',
+                                )}
                         </>
                       )
                     ) : (
                       <>
                         <span className="text-white/85">
-                          {state.night.call_label ?? 'The night is passing'}
+                          {nightCallLabel(
+                            state.night.call,
+                            state.night.call_label ?? t('The night is passing', 'Đêm đang trôi qua'),
+                          )}
                         </span>{' '}
-                        — the roles are called one by one. Wait for your turn.
+                        {t(
+                          '— the roles are called one by one. Wait for your turn.',
+                          '— các vai trò được gọi lần lượt. Hãy chờ đến lượt bạn.',
+                        )}
                       </>
                     )}
                   </p>
@@ -1659,71 +2230,148 @@ export default function VillagePage() {
                   <p>
                     <span className="text-white/85">
                       {dayStage === 'mayor'
-                        ? 'The chain is contested.'
+                        ? t('The chain is contested.', 'Dây chuyền đang được tranh đoạt.')
                         : dayStage === 'discussion'
-                          ? 'The council is speaking.'
-                          : 'The exile vote is open.'}
+                          ? t('The council is speaking.', 'Hội đồng đang bàn luận.')
+                          : t('The exile vote is open.', 'Cuộc bỏ phiếu lưu đày đã mở.')}
                     </span>{' '}
                     {dayStage === 'mayor'
-                      ? 'Face a candidate and left-click to cast your mayoral ballot.'
+                      ? t(
+                          'Face a candidate and left-click to cast your mayoral ballot.',
+                          'Nhìn về một ứng viên và nhấn chuột trái để bỏ phiếu bầu thị trưởng.',
+                        )
                       : dayStage === 'discussion'
-                        ? 'Press I am ready when the table has said its piece; the ballot opens once everyone is ready.'
-                        : 'Face a soul and left-click to cast your ballot.'}
+                        ? t(
+                            'Press R (I am ready) when the table has said its piece; the ballot opens once everyone is ready.',
+                            'Nhấn R (Tôi đã sẵn sàng) khi bàn đã nói xong; lá phiếu sẽ mở khi mọi người sẵn sàng.',
+                          )
+                        : t(
+                            'Face a soul and left-click to cast your ballot.',
+                            'Nhìn về một linh hồn và nhấn chuột trái để bỏ phiếu.',
+                          )}
                     {myMayorTarget && dayStage === 'mayor'
-                      ? ` Your ballot names ${myMayorTarget.username}.`
+                      ? lang === 'vi'
+                        ? ` Lá phiếu của bạn ghi tên ${myMayorTarget.username}.`
+                        : ` Your ballot names ${myMayorTarget.username}.`
                       : ''}
-                    {state.day.my_ready && dayStage === 'discussion' ? ' You are ready.' : ''}
+                    {state.day.my_ready && dayStage === 'discussion'
+                      ? t(' You are ready.', ' Bạn đã sẵn sàng.')
+                      : ''}
                   </p>
                 ) : (
                   <p>
-                    <span className="text-white/85">The last shot is yours.</span> Face a soul
-                    and left-click to fire.
+                    <span className="text-white/85">
+                      {t('The last shot is yours.', 'Phát súng cuối thuộc về bạn.')}
+                    </span>{' '}
+                    {t(
+                      'Face a soul and left-click to fire.',
+                      'Nhìn về một linh hồn và nhấn chuột trái để nổ súng.',
+                    )}
                   </p>
                 )
               ) : (
                 <>
-                  <p>
-                    <span className="text-white/85">WASD / arrow keys</span> to walk,{' '}
-                    <span className="text-white/85">Shift</span> to run,{' '}
-                    <span className="text-white/85">Space</span> to jump,{' '}
-                    <span className="text-white/85">C</span> to crouch,{' '}
-                    <span className="text-white/85">drag</span> to look,{' '}
-                    <span className="text-white/85">scroll</span> to zoom,{' '}
-                    <span className="text-white/85">V</span> to switch views.
-                  </p>
+                  {lang === 'vi' ? (
+                    <p>
+                      <span className="text-white/85">WASD / phím mũi tên</span> để đi,{' '}
+                      <span className="text-white/85">Shift</span> để chạy,{' '}
+                      <span className="text-white/85">Space</span> để nhảy,{' '}
+                      <span className="text-white/85">C</span> để ngồi,{' '}
+                      <span className="text-white/85">kéo chuột</span> để nhìn,{' '}
+                      <span className="text-white/85">cuộn</span> để thu phóng,{' '}
+                      <span className="text-white/85">V</span> để đổi góc nhìn,{' '}
+                      <span className="text-white/85">ESC</span> để mở menu tuỳ chỉnh.
+                    </p>
+                  ) : (
+                    <p>
+                      <span className="text-white/85">WASD / arrow keys</span> to walk,{' '}
+                      <span className="text-white/85">Shift</span> to run,{' '}
+                      <span className="text-white/85">Space</span> to jump,{' '}
+                      <span className="text-white/85">C</span> to crouch,{' '}
+                      <span className="text-white/85">drag</span> to look,{' '}
+                      <span className="text-white/85">scroll</span> to zoom,{' '}
+                      <span className="text-white/85">V</span> to switch views,{' '}
+                      <span className="text-white/85">ESC</span> for the settings menu.
+                    </p>
+                  )}
                   <p className="mt-1 text-white/35">
-                    Walking is open before the match and after it ends; the village takes its
-                    seats while the game is running.
+                    {t(
+                      'Walking is open before the match and after it ends; the village takes its seats while the game is running.',
+                      'Bạn có thể đi lại trước khi ván bắt đầu và sau khi kết thúc; ngôi làng giữ chỗ khi ván đang diễn ra.',
+                    )}
                   </p>
                 </>
               )}
               {me && !me.is_alive && (
-                <p className="mt-1 text-crimson/80">You have fallen — you wander as a shade.</p>
+                <p className="mt-1 text-crimson/80">
+                  {t('You have fallen — you wander as a shade.', 'Bạn đã ngã xuống — bạn phiêu bạt như một bóng ma.')}
+                </p>
               )}
             </div>
+            {isWolfViewer && state.game.phase === 'night' && packVoterIds.length > 0 && (
+              <div
+                data-pack-consensus
+                className="pointer-events-auto max-w-md rounded-xl border border-crimson/30 bg-black/55 px-4 py-3 text-[11px] text-white/60 backdrop-blur"
+              >
+                <p className="text-[10px] tracking-[0.2em] text-crimson/80 uppercase">
+                  {t('Pack hunt', 'Bầy sói săn đêm')}
+                </p>
+                <ul className="mt-2 flex flex-col gap-1">
+                  {packVoterIds.map((id) => (
+                    <li key={id} className="flex items-center justify-between gap-3">
+                      <span className={id === userId ? 'text-gold' : 'text-white/75'}>
+                        {id === userId ? t('You', 'Bạn') : playerNameOf(id)}
+                      </span>
+                      <span className={packChoiceOf(id) ? 'text-white/60' : 'text-white/25'}>
+                        {playerNameOf(packChoiceOf(id)) ?? t('not chosen', 'chưa chọn')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className={`mt-2 ${packUnited ? 'text-emerald-300' : 'text-gold/80'}`}>
+                  {packUnited
+                    ? t(
+                        `The pack is united on ${playerNameOf([...packTargets][0])}.`,
+                        `Cả bầy đã thống nhất: ${playerNameOf([...packTargets][0])}.`,
+                      )
+                    : t(
+                        `All wolves must mark the same soul (${packChosen}/${packVoterIds.length} chosen).`,
+                        `Cả bầy phải chọn cùng một người (${packChosen}/${packVoterIds.length} đã chọn).`,
+                      )}
+                </p>
+              </div>
+            )}
           </div>
 
           {me && myRole && (
             <button
               type="button"
-              onClick={() => setRoleOpen(true)}
+              onClick={() => {
+                releasePointer()
+                setRoleOpen(true)
+              }}
               className="pointer-events-auto w-full max-w-[280px] cursor-pointer rounded-xl border bg-black/60 px-4 py-3 text-left backdrop-blur transition hover:bg-black/70 sm:w-auto"
               style={{ borderColor: `${myFaction?.color ?? '#d8b36a'}55` }}
             >
               <p className="text-[10px] tracking-[0.2em] text-white/35 uppercase">
-                Your role · sealed
+                {t('Your role · sealed', 'Vai trò của bạn · niêm phong')}
               </p>
               <p
                 className="mt-1 font-display text-lg"
                 style={{ color: myFaction?.color ?? '#d8b36a' }}
               >
-                {myRole.name}
+                {lang === 'vi' ? myRole.nameVi : myRole.name}
               </p>
               <p className="text-[11px] text-white/45">
-                {myFaction?.label} · click to open the card
+                {lang === 'vi' ? myFaction?.labelVi : myFaction?.label} ·{' '}
+                {t('press', 'nhấn')}
+                <Kbd>V</Kbd>{' '}
+                {t('to open the card', 'để mở thẻ')}
               </p>
               {packNames.length > 0 && (
-                <p className="mt-1 text-[11px] text-crimson/80">Pack: {packNames.join(', ')}</p>
+                <p className="mt-1 text-[11px] text-crimson/80">
+                  {t('Pack', 'Bầy sói')}: {packNames.join(', ')}
+                </p>
               )}
             </button>
           )}

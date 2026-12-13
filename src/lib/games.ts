@@ -1,4 +1,5 @@
 import { errorMessage } from './errors'
+import { tr } from './lang'
 import { supabase } from './supabase'
 
 export type GamePhase = 'role_reveal' | 'night' | 'day' | 'hunter' | 'ended'
@@ -74,7 +75,7 @@ export type NightRules = {
   white_wolf_night_mode?: 'every' | 'odd' | 'even'
   hunter_night_action?: boolean
   hunter_shot_on_death?: boolean
-  wolf_vote_rule?: 'plurality'
+  wolf_vote_rule?: 'plurality' | 'unanimous'
   wolf_tie_rule?: 'seat' | 'none'
   protection_blocks?: string[]
   heal_blocks?: string[]
@@ -148,6 +149,7 @@ export type GameState = {
     deadline: string | null
     mine: boolean
     plan: { key: string; label: string }[]
+    pack_votes: { user_id: string; target_user_id: string }[]
     my_actions: {
       action: string
       target_user_id: string | null
@@ -318,22 +320,28 @@ export async function sendGameMessage(
   if (error) throw error
 }
 
-const chatErrorMessages: Record<string, string> = {
-  invalid_message: 'Messages must be 1–500 characters.',
-  invalid_scope: 'Unknown chat channel.',
-  game_not_found: 'This match no longer exists.',
-  not_a_player: 'Only seated players can speak.',
-  dead_cannot_speak: 'The dead may read, but they cannot speak.',
-  chat_closed: 'This channel is closed right now.',
-  pack_only: 'Only the werewolf pack may write here.',
-  message_flood: 'Slow down — one message per second.',
-  not_authenticated: 'Please sign in again.',
+const chatErrorMessages: Record<string, [string, string]> = {
+  invalid_message: [
+    'Messages must be 1–500 characters.',
+    'Tin nhắn phải có từ 1–500 ký tự.',
+  ],
+  invalid_scope: ['Unknown chat channel.', 'Kênh trò chuyện không hợp lệ.'],
+  game_not_found: ['This match no longer exists.', 'Ván đấu này không còn tồn tại.'],
+  not_a_player: ['Only seated players can speak.', 'Chỉ người ngồi trong ván mới được nói.'],
+  dead_cannot_speak: [
+    'The dead may read, but they cannot speak.',
+    'Người đã chết có thể đọc, nhưng không thể nói.',
+  ],
+  chat_closed: ['This channel is closed right now.', 'Kênh này hiện đang đóng.'],
+  pack_only: ['Only the werewolf pack may write here.', 'Chỉ bầy ma sói mới được viết ở đây.'],
+  message_flood: ['Slow down — one message per second.', 'Chậm thôi — mỗi giây một tin nhắn.'],
+  not_authenticated: ['Please sign in again.', 'Vui lòng đăng nhập lại.'],
 }
 
 export function mapChatError(error: unknown): string {
   const message = errorMessage(error)
   for (const [key, friendly] of Object.entries(chatErrorMessages)) {
-    if (message.includes(key)) return friendly
+    if (message.includes(key)) return tr(friendly[0], friendly[1])
   }
   return message
 }

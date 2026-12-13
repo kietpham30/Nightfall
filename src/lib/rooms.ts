@@ -1,4 +1,6 @@
 import { errorMessage } from './errors'
+import type { NightRules } from './games'
+import { tr } from './lang'
 import type { MapKey } from './maps'
 import { supabase } from './supabase'
 
@@ -13,8 +15,6 @@ export type PublicRoom = {
   map: MapKey
   created_at: string
 }
-
-import type { NightRules } from './games'
 
 export type DeckMode = 'auto' | 'custom'
 
@@ -159,52 +159,100 @@ export async function closeRoom(roomId: string): Promise<void> {
   if (error) throw error
 }
 
-const roomErrorMessages: Record<string, string> = {
-  room_not_found: 'Room not found. Check the code and try again.',
-  room_full: 'That room is full.',
-  room_locked: 'That room is locked by the host.',
-  room_in_progress: 'That room is already in a match.',
-  room_in_game: 'That room is already in a match.',
-  invalid_password: 'Wrong room password.',
-  not_a_member: 'You are not in this room.',
-  not_host: 'Only the host can do that.',
-  cannot_kick_self: 'You cannot kick yourself.',
-  invalid_name: 'Room name must be 3–40 characters.',
-  invalid_max_players: 'Player count must be between 4 and 24.',
-  not_authenticated: 'Please sign in again.',
-  need_more_players: 'At least 4 players are required to start a match.',
-  players_not_ready: 'Every player must be ready before the match can start.',
-  already_started: 'This room already has a match in progress.',
-  game_not_found: 'This match no longer exists.',
-  not_a_player: 'You are not seated in this match.',
-  assignment_failed: 'The Game Master could not seat the roles. Try again.',
-  not_night_phase: 'The night is not open right now.',
-  not_day_phase: 'The village is not at dawn right now.',
-  action_not_allowed: 'Your role cannot take that action.',
-  invalid_action: 'Unknown night action.',
-  invalid_target: 'That target is not valid.',
-  guardian_repeat: 'The Guardian cannot ward the same player twice in a row.',
-  one_potion_per_night: 'The Alchemist can use only one potion per night.',
-  dead_players_cannot_act: 'The dead do not act at night.',
-  not_hunter: 'Only the fallen Hunter can take this shot.',
-  abstain_disabled: 'The host disabled abstaining — cast a vote for someone.',
-  invalid_deck_mode: 'Unknown deck mode.',
-  invalid_settings: 'Those table rules are not valid.',
-  deck_too_large: 'A deck can hold at most 24 roles.',
-  deck_unknown_role: 'The deck contains an unknown role.',
-  deck_role_ineligible: 'The deck contains a role that cannot be dealt.',
-  deck_duplicate_unique: 'That role is unique and cannot appear twice.',
-  deck_size_mismatch: 'The deck size must match the number of seated players.',
-  deck_has_no_wolves: 'A custom deck needs at least one werewolf.',
-  deck_unbalanced: 'Too many wolves — they would already outnumber the village.',
-  settings_locked: 'The match has already started; the setup is sealed.',
-  invalid_map: 'That ambience is not available.',
+const roomErrorMessages: Record<string, [string, string]> = {
+  room_not_found: ['Room not found. Check the code and try again.', 'Không tìm thấy phòng. Kiểm tra lại mã và thử lại.'],
+  room_full: ['That room is full.', 'Phòng đã đầy.'],
+  room_locked: ['That room is locked by the host.', 'Chủ phòng đã khóa phòng này.'],
+  room_in_progress: ['That room is already in a match.', 'Phòng đang trong một ván đấu.'],
+  room_in_game: ['That room is already in a match.', 'Phòng đang trong một ván đấu.'],
+  invalid_password: ['Wrong room password.', 'Sai mật khẩu phòng.'],
+  not_a_member: ['You are not in this room.', 'Bạn không ở trong phòng này.'],
+  not_host: ['Only the host can do that.', 'Chỉ chủ phòng mới có thể làm vậy.'],
+  cannot_kick_self: ['You cannot kick yourself.', 'Bạn không thể tự đá mình.'],
+  invalid_name: ['Room name must be 3–40 characters.', 'Tên phòng phải từ 3–40 ký tự.'],
+  invalid_max_players: ['Player count must be between 4 and 24.', 'Số người chơi phải từ 4 đến 24.'],
+  not_authenticated: ['Please sign in again.', 'Vui lòng đăng nhập lại.'],
+  need_more_players: [
+    'At least 4 players are required to start a match.',
+    'Cần ít nhất 4 người chơi để bắt đầu ván.',
+  ],
+  players_not_ready: [
+    'Every player must be ready before the match can start.',
+    'Mọi người phải sẵn sàng trước khi ván bắt đầu.',
+  ],
+  already_started: [
+    'This room already has a match in progress.',
+    'Phòng này đã có ván đang diễn ra.',
+  ],
+  game_not_found: ['This match no longer exists.', 'Ván đấu này không còn tồn tại.'],
+  not_a_player: ['You are not seated in this match.', 'Bạn không ngồi trong ván này.'],
+  assignment_failed: [
+    'The Game Master could not seat the roles. Try again.',
+    'Quản trò không thể chia vai trò. Hãy thử lại.',
+  ],
+  not_night_phase: ['The night is not open right now.', 'Đêm chưa mở.'],
+  not_day_phase: ['The village is not at dawn right now.', 'Làng chưa đến lúc rạng đông.'],
+  action_not_allowed: [
+    'Your role cannot take that action.',
+    'Vai trò của bạn không thể thực hiện hành động đó.',
+  ],
+  invalid_action: ['Unknown night action.', 'Hành động ban đêm không hợp lệ.'],
+  invalid_target: ['That target is not valid.', 'Mục tiêu đó không hợp lệ.'],
+  guardian_repeat: [
+    'The Guardian cannot ward the same player twice in a row.',
+    'Hộ vệ không thể bảo vệ cùng một người hai đêm liên tiếp.',
+  ],
+  one_potion_per_night: [
+    'The Alchemist can use only one potion per night.',
+    'Giả kim chỉ dùng được một bình mỗi đêm.',
+  ],
+  dead_players_cannot_act: [
+    'The dead do not act at night.',
+    'Người đã chết không hành động ban đêm.',
+  ],
+  not_hunter: [
+    'Only the fallen Hunter can take this shot.',
+    'Chỉ Thợ săn đã ngã xuống mới có thể nổ phát súng này.',
+  ],
+  abstain_disabled: [
+    'The host disabled abstaining — cast a vote for someone.',
+    'Chủ phòng đã tắt bỏ phiếu trắng — hãy bỏ phiếu cho ai đó.',
+  ],
+  invalid_deck_mode: ['Unknown deck mode.', 'Chế độ bộ bài không hợp lệ.'],
+  invalid_settings: ['Those table rules are not valid.', 'Luật bàn chơi đó không hợp lệ.'],
+  deck_too_large: ['A deck can hold at most 24 roles.', 'Bộ bài tối đa 24 vai trò.'],
+  deck_unknown_role: ['The deck contains an unknown role.', 'Bộ bài chứa vai trò không xác định.'],
+  deck_role_ineligible: [
+    'The deck contains a role that cannot be dealt.',
+    'Bộ bài chứa vai trò không thể chia.',
+  ],
+  deck_duplicate_unique: [
+    'That role is unique and cannot appear twice.',
+    'Vai trò đó là duy nhất và không thể xuất hiện hai lần.',
+  ],
+  deck_size_mismatch: [
+    'The deck size must match the number of seated players.',
+    'Số lá bộ bài phải khớp với số người ngồi.',
+  ],
+  deck_has_no_wolves: [
+    'A custom deck needs at least one werewolf.',
+    'Bộ bài tùy chỉnh cần ít nhất một ma sói.',
+  ],
+  deck_unbalanced: [
+    'Too many wolves — they would already outnumber the village.',
+    'Quá nhiều sói — chúng sẽ áp đảo làng ngay.',
+  ],
+  settings_locked: [
+    'The match has already started; the setup is sealed.',
+    'Ván đã bắt đầu; phần thiết lập đã niêm phong.',
+  ],
+  invalid_map: ['That ambience is not available.', 'Bối cảnh đó không khả dụng.'],
 }
 
 export function mapRoomError(error: unknown): string {
   const message = errorMessage(error)
   for (const [key, friendly] of Object.entries(roomErrorMessages)) {
-    if (message.includes(key)) return friendly
+    if (message.includes(key)) return tr(friendly[0], friendly[1])
   }
   return message
 }

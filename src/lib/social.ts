@@ -1,4 +1,5 @@
 import { errorMessage } from './errors'
+import { tr } from './lang'
 import { supabase } from './supabase'
 
 export type Friend = {
@@ -75,21 +76,27 @@ export async function removeFriend(friendId: string): Promise<void> {
   if (error) throw error
 }
 
-const socialErrorMessages: Record<string, string> = {
-  player_not_found: 'That player does not exist.',
-  cannot_add_self: 'You cannot add yourself.',
-  already_friends: 'You are already friends.',
-  request_exists: 'A request between you two is already pending.',
-  request_not_found: 'That request no longer exists.',
-  not_addressee: 'Only the recipient can answer this request.',
-  not_friends: 'You are not friends with that player.',
-  not_authenticated: 'Please sign in again.',
+const socialErrorMessages: Record<string, [string, string]> = {
+  player_not_found: ['That player does not exist.', 'Không tìm thấy người chơi đó.'],
+  cannot_add_self: ['You cannot add yourself.', 'Bạn không thể kết bạn với chính mình.'],
+  already_friends: ['You are already friends.', 'Hai người đã là bạn bè.'],
+  request_exists: [
+    'A request between you two is already pending.',
+    'Đã có lời mời kết bạn đang chờ giữa hai người.',
+  ],
+  request_not_found: ['That request no longer exists.', 'Lời mời đó không còn tồn tại.'],
+  not_addressee: [
+    'Only the recipient can answer this request.',
+    'Chỉ người nhận mới có thể trả lời lời mời này.',
+  ],
+  not_friends: ['You are not friends with that player.', 'Bạn không phải bạn bè của người chơi đó.'],
+  not_authenticated: ['Please sign in again.', 'Vui lòng đăng nhập lại.'],
 }
 
 export function mapSocialError(error: unknown): string {
   const message = errorMessage(error)
   for (const [key, friendly] of Object.entries(socialErrorMessages)) {
-    if (message.includes(key)) return friendly
+    if (message.includes(key)) return tr(friendly[0], friendly[1])
   }
   return message
 }

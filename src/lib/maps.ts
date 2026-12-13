@@ -1,9 +1,11 @@
+import { tr } from './lang'
+
 export type MapKey = 'moonlit_village' | 'black_forest' | 'frozen_hamlet' | 'blood_marsh'
 
 export type MapPreset = {
   key: MapKey
-  label: string
-  tagline: string
+  readonly label: string
+  readonly tagline: string
   /** [haze, mid, deep] gradient stops for the ambience backdrop. */
   sky: [string, string, string]
   moon: string
@@ -13,11 +15,20 @@ export type MapPreset = {
   swatch: string
 }
 
-export const MAP_PRESETS: MapPreset[] = [
+type MapSeed = Omit<MapPreset, 'label' | 'tagline'> & {
+  labelEn: string
+  labelVi: string
+  taglineEn: string
+  taglineVi: string
+}
+
+const MAP_SEEDS: MapSeed[] = [
   {
     key: 'moonlit_village',
-    label: 'Moonlit Village',
-    tagline: 'Thatched roofs under a patient moon.',
+    labelEn: 'Moonlit Village',
+    labelVi: 'Làng Dưới Trăng',
+    taglineEn: 'Thatched roofs under a patient moon.',
+    taglineVi: 'Mái tranh dưới ánh trăng lặng lẽ.',
     sky: ['#2a3b5e', '#1a2438', '#0b1120'],
     moon: '#e8eefc',
     glow: 'rgba(169,195,232,0.55)',
@@ -27,8 +38,10 @@ export const MAP_PRESETS: MapPreset[] = [
   },
   {
     key: 'black_forest',
-    label: 'Black Forest',
-    tagline: 'The pines swallow every sound.',
+    labelEn: 'Black Forest',
+    labelVi: 'Rừng Đen',
+    taglineEn: 'The pines swallow every sound.',
+    taglineVi: 'Rừng thông nuốt chửng mọi âm thanh.',
     sky: ['#19301f', '#0e1c14', '#050b08'],
     moon: '#cfead2',
     glow: 'rgba(124,185,138,0.4)',
@@ -38,8 +51,10 @@ export const MAP_PRESETS: MapPreset[] = [
   },
   {
     key: 'frozen_hamlet',
-    label: 'Frozen Hamlet',
-    tagline: 'Snow keeps the footprints of the dead.',
+    labelEn: 'Frozen Hamlet',
+    labelVi: 'Xóm Băng Giá',
+    taglineEn: 'Snow keeps the footprints of the dead.',
+    taglineVi: 'Tuyết giữ lại dấu chân người đã khuất.',
     sky: ['#24455e', '#152c3d', '#08131c'],
     moon: '#eef8ff',
     glow: 'rgba(191,227,255,0.5)',
@@ -49,8 +64,10 @@ export const MAP_PRESETS: MapPreset[] = [
   },
   {
     key: 'blood_marsh',
-    label: 'Blood Marsh',
-    tagline: 'The water remembers every bite.',
+    labelEn: 'Blood Marsh',
+    labelVi: 'Đầm Máu',
+    taglineEn: 'The water remembers every bite.',
+    taglineVi: 'Mặt nước còn nhớ mọi vết cắn.',
     sky: ['#3a1b26', '#220f18', '#0b0509'],
     moon: '#f2cbc8',
     glow: 'rgba(224,82,99,0.4)',
@@ -59,6 +76,18 @@ export const MAP_PRESETS: MapPreset[] = [
     swatch: 'bg-[#e05263]',
   },
 ]
+
+export const MAP_PRESETS: MapPreset[] = MAP_SEEDS.map(
+  ({ labelEn, labelVi, taglineEn, taglineVi, ...rest }) => ({
+    ...rest,
+    get label() {
+      return tr(labelEn, labelVi)
+    },
+    get tagline() {
+      return tr(taglineEn, taglineVi)
+    },
+  }),
+)
 
 export const MAPS_BY_KEY = Object.fromEntries(MAP_PRESETS.map((entry) => [entry.key, entry])) as Record<
   MapKey,

@@ -1,3 +1,4 @@
+import { tr } from './lang'
 import { supabase } from './supabase'
 
 export const XP_BASE = 40
@@ -83,9 +84,13 @@ export function mapProgressError(error: unknown): string {
     error && typeof error === 'object' && 'message' in error
       ? String((error as { message: unknown }).message)
       : ''
-  if (message.includes('invalid_avatar')) return 'That sigil is not available.'
-  if (message.includes('invalid_character')) return 'That appearance is not available.'
-  if (message.includes('not_authenticated')) return 'Your session ended. Sign in again.'
-  if (message.includes('supabase_not_configured')) return 'The server is not configured.'
-  return 'Something went wrong. Try again.'
+  if (message.includes('invalid_avatar'))
+    return tr('That sigil is not available.', 'Ấn hiệu đó không khả dụng.')
+  if (message.includes('invalid_character'))
+    return tr('That appearance is not available.', 'Ngoại hình đó không khả dụng.')
+  if (message.includes('not_authenticated'))
+    return tr('Your session ended. Sign in again.', 'Phiên đăng nhập đã kết thúc. Hãy đăng nhập lại.')
+  if (message.includes('supabase_not_configured'))
+    return tr('The server is not configured.', 'Máy chủ chưa được cấu hình.')
+  return tr('Something went wrong. Try again.', 'Đã có lỗi xảy ra. Hãy thử lại.')
 }

@@ -28,3 +28,14 @@ export function useLang(): Lang {
     return () => listeners.delete(listener)
   }, getLang)
 }
+
+/** Translate outside React (toasts, errors, non-component helpers). */
+export function tr(en: string, vi: string): string {
+  return getLang() === 'vi' ? vi : en
+}
+
+/** Component helper: returns a translate function bound to the current language. */
+export function useT() {
+  const lang = useLang()
+  return (en: string, vi: string) => (lang === 'vi' ? vi : en)
+}

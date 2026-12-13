@@ -37,6 +37,7 @@ import { CATEGORY_LABELS, FACTIONS, type RoleDefinition } from '../../lib/roles'
 import { CATEGORY_LABELS_VI, ROLES_VI } from '../../lib/rolesVi'
 import { useLang } from '../../lib/lang'
 import type { GameState } from '../../lib/games'
+import { Kbd } from '../ui/Kbd'
 
 export const EMBLEMS: Record<string, LucideIcon> = {
   villager: UserRound,
@@ -288,6 +289,7 @@ export function RoleCard({
                     : vi
                       ? 'Tôi đã xem vai trò'
                       : 'I have seen my role'}
+                {!confirmed && !confirming && <Kbd>Enter</Kbd>}
               </button>
             </>
           ) : (

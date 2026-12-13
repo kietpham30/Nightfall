@@ -8,6 +8,7 @@ import {
   type GameMessage,
   type GamePhase,
 } from '../../lib/games'
+import { useT } from '../../lib/lang'
 import { supabase } from '../../lib/supabase'
 
 type PlayerLite = { user_id: string; username: string }
@@ -29,6 +30,7 @@ export function GameChat({
   isWolf: boolean
   players: PlayerLite[]
 }) {
+  const t = useT()
   const [scope, setScope] = useState<ChatScope>('table')
   const [messages, setMessages] = useState<GameMessage[]>([])
   const [loading, setLoading] = useState(true)
@@ -45,11 +47,14 @@ export function GameChat({
   const hint = !canWrite
     ? scope === 'table'
       ? !meAlive
-        ? 'The dead may read, but they cannot speak.'
-        : 'The village speaks only at dawn.'
+        ? t('The dead may read, but they cannot speak.', 'Người đã khuất đọc được, nhưng không thể lên tiếng.')
+        : t('The village speaks only at dawn.', 'Ngôi làng chỉ lên tiếng khi bình minh.')
       : !isWolf
-        ? 'You can read the pack’s whispers, but not answer.'
-        : 'The pack whispers only at night.'
+        ? t(
+            'You can read the pack’s whispers, but not answer.',
+            'Bạn đọc được lời thì thầm của bầy, nhưng không thể đáp lời.',
+          )
+        : t('The pack whispers only at night.', 'Bầy chỉ thì thầm vào ban đêm.')
     : null
 
   const load = useCallback(async () => {
@@ -117,7 +122,9 @@ export function GameChat({
     <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-lg text-gold">
-          {scope === 'pack' ? 'Night whispers' : 'Table talk'}
+          {scope === 'pack'
+            ? t('Night whispers', 'Thì thầm trong đêm')
+            : t('Table talk', 'Chuyện chung')}
         </h2>
         {packVisible && (
           <div className="flex rounded-lg border border-white/10 bg-white/[0.02] p-0.5 text-[10px]">
@@ -134,7 +141,7 @@ export function GameChat({
                     : 'text-white/40 hover:text-white/75'
                 }`}
               >
-                {channel === 'pack' ? 'Pack' : 'Table'}
+                {channel === 'pack' ? t('Pack', 'Bầy') : t('Table', 'Chung')}
               </button>
             ))}
           </div>
@@ -146,12 +153,14 @@ export function GameChat({
         className="mt-4 flex max-h-64 min-h-24 flex-col gap-2 overflow-y-auto pr-1"
       >
         {loading ? (
-          <p className="text-xs text-white/30">Listening for voices…</p>
+          <p className="text-xs text-white/30">
+            {t('Listening for voices…', 'Đang lắng nghe những tiếng nói…')}
+          </p>
         ) : messages.length === 0 ? (
           <p className="text-xs text-white/30">
             {scope === 'pack'
-              ? 'No pack messages yet. The hunt has not begun.'
-              : 'No one has spoken yet.'}
+              ? t('No pack messages yet. The hunt has not begun.', 'Bầy chưa có tin nhắn nào. Cuộc săn chưa bắt đầu.')
+              : t('No one has spoken yet.', 'Chưa ai lên tiếng.')}
           </p>
         ) : (
           messages.map((message) => {
@@ -166,7 +175,9 @@ export function GameChat({
                 }`}
               >
                 <div className="flex items-center gap-2 text-[10px] text-white/35">
-                  <span className="truncate">{mine ? 'You' : names.get(message.sender_id) ?? 'A soul'}</span>
+                  <span className="truncate">
+                    {mine ? t('You', 'Bạn') : (names.get(message.sender_id) ?? t('A soul', 'Một linh hồn'))}
+                  </span>
                   <span>
                     {new Date(message.created_at).toLocaleTimeString([], {
                       hour: '2-digit',
@@ -192,15 +203,21 @@ export function GameChat({
       {canWrite ? (
         <form onSubmit={send} className="mt-3 flex gap-2">
           <input
-            aria-label={scope === 'pack' ? 'Pack message' : 'Table message'}
+            aria-label={
+              scope === 'pack' ? t('Pack message', 'Tin nhắn cho bầy') : t('Table message', 'Tin nhắn chung')
+            }
             value={draft}
             maxLength={500}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={scope === 'pack' ? 'Whisper to the pack…' : 'Speak to the village…'}
+            placeholder={
+              scope === 'pack'
+                ? t('Whisper to the pack…', 'Thì thầm với bầy…')
+                : t('Speak to the village…', 'Nói với ngôi làng…')
+            }
             className="min-w-0 flex-1 rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2 text-sm text-white placeholder:text-white/25 focus:border-gold/70 focus:outline-none"
           />
           <Button type="submit" variant="ghost" loading={sending} disabled={!draft.trim()}>
-            Send
+            {t('Send', 'Gửi')}
           </Button>
         </form>
       ) : (

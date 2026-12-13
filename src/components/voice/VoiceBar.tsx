@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import { tr, useT } from '../../lib/lang'
 import { supabase } from '../../lib/supabase'
 import { useAuthStore } from '../../stores/authStore'
 
@@ -21,13 +22,17 @@ type Peer = {
 
 function errorLabel(error: unknown): string {
   const name = (error as DOMException | null)?.name
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Microphone permission denied.'
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No microphone found.'
-  if (name === 'NotReadableError') return 'The microphone is busy in another app.'
-  return 'Could not open the microphone.'
+  if (name === 'NotAllowedError' || name === 'SecurityError')
+    return tr('Microphone permission denied.', 'Quyền truy cập micro bị từ chối.')
+  if (name === 'NotFoundError' || name === 'OverconstrainedError')
+    return tr('No microphone found.', 'Không tìm thấy micro.')
+  if (name === 'NotReadableError')
+    return tr('The microphone is busy in another app.', 'Micro đang được ứng dụng khác sử dụng.')
+  return tr('Could not open the microphone.', 'Không thể mở micro.')
 }
 
 export function VoiceBar({ roomCode, canSpeak }: { roomCode: string; canSpeak: boolean }) {
+  const t = useT()
   const meId = useAuthStore((state) => state.user?.id ?? null)
   const [joined, setJoined] = useState(false)
   const [micOn, setMicOn] = useState(true)
@@ -263,10 +268,10 @@ export function VoiceBar({ roomCode, canSpeak }: { roomCode: string; canSpeak: b
           type="button"
           onClick={() => void join()}
           disabled={busy}
-          title="Open the microphone and join the village voice channel"
+          title={t('Open the microphone and join the village voice channel', 'Mở micro và tham gia kênh thoại của làng')}
           className="rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white disabled:opacity-50"
         >
-          {busy ? 'Opening mic…' : 'Join voice'}
+          {busy ? t('Opening mic…', 'Đang mở mic…') : t('Join voice', 'Tham gia thoại')}
         </button>
         {error && <span className="max-w-[16rem] text-right text-[10px] text-crimson">{error}</span>}
       </div>
@@ -282,35 +287,43 @@ export function VoiceBar({ roomCode, canSpeak }: { roomCode: string; canSpeak: b
           type="button"
           onClick={toggleMic}
           disabled={!canSpeak}
-          title={canSpeak ? 'Mute or unmute your microphone' : 'The dead cannot speak'}
+          title={
+            canSpeak
+              ? t('Mute or unmute your microphone', 'Tắt hoặc bật micro của bạn')
+              : t('The dead cannot speak', 'Người chết không thể nói')
+          }
           className={`${chip} ${
             canSpeak && micOn
               ? 'border-emerald-400/40 text-emerald-300/90'
               : 'border-white/15 text-white/45'
           }`}
         >
-          {canSpeak ? (micOn ? 'Mic on' : 'Mic off') : 'Mic sealed'}
+          {canSpeak
+            ? micOn
+              ? t('Mic on', 'Mic bật')
+              : t('Mic off', 'Mic tắt')
+            : t('Mic sealed', 'Mic phong ấn')}
         </button>
         <button
           type="button"
           onClick={toggleSpeaker}
-          title="Mute or unmute the speakers"
+          title={t('Mute or unmute the speakers', 'Tắt hoặc bật loa')}
           className={`${chip} ${
             speakerOn ? 'border-gold/40 text-gold' : 'border-white/15 text-white/45'
           }`}
         >
-          {speakerOn ? 'Speaker on' : 'Speaker off'}
+          {speakerOn ? t('Speaker on', 'Loa bật') : t('Speaker off', 'Loa tắt')}
         </button>
-        <span className="px-0.5 text-[10px] text-white/35" title="Connected voices">
+        <span className="px-0.5 text-[10px] text-white/35" title={t('Connected voices', 'Giọng nói đang kết nối')}>
           {peers}
         </span>
         <button
           type="button"
           onClick={leave}
-          title="Leave voice chat"
+          title={t('Leave voice chat', 'Rời kênh thoại')}
           className={`${chip} border-white/15 text-white/45 hover:text-white`}
         >
-          Leave
+          {t('Leave', 'Rời kênh')}
         </button>
       </div>
       {error && <span className="max-w-[16rem] text-right text-[10px] text-crimson">{error}</span>}
