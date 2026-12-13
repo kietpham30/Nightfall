@@ -3,6 +3,8 @@ import { supabase } from './supabase'
 
 export type GamePhase = 'role_reveal' | 'night' | 'day' | 'hunter' | 'ended'
 
+export type DayStage = 'mayor' | 'discussion' | 'vote'
+
 export type NightActionKind =
   | 'kill'
   | 'override'
@@ -22,8 +24,14 @@ export type GamePlayerPublic = {
   is_bot: boolean
   is_alive: boolean
   is_confirmed: boolean
+  is_mayor: boolean
   seat: number
   is_host: boolean
+}
+
+export type DayVoteTally = {
+  user_id: string
+  votes: number
 }
 
 export type GamePackMember = {
@@ -53,6 +61,10 @@ export type DaySummary = {
   executed?: { user_id: string; username: string; role_key?: string } | null
   tied?: boolean
   extra_deaths?: { user_id: string; username: string; role_key?: string }[]
+  vote_counts?: { user_id: string; username: string; votes: number }[]
+  mayor_id?: string | null
+  mayor_name?: string | null
+  tie_broken_by_mayor?: boolean
 }
 
 export type NightRules = {
@@ -98,6 +110,7 @@ export type GameState = {
     phase: GamePhase
     night_number: number
     day_number: number
+    mayor_id: string | null
     confirmed_count: number
     total_players: number
     winner_faction: string | null
@@ -142,9 +155,18 @@ export type GameState = {
     }[]
   }
   day: {
+    stage: DayStage
+    deadline: string | null
     submitted: number
     required: number
     my_vote: string | null
+    ready: number
+    ready_required: number
+    my_ready: boolean
+    mayor_submitted: number
+    mayor_required: number
+    my_mayor_vote: string | null
+    votes: DayVoteTally[]
   }
   day_summary: DaySummary
   reports: GameReport[]
@@ -179,7 +201,6 @@ export function defaultRoleDeck(players: number): string[] {
   if (players >= 6) deck.push('guardian')
   if (players >= 7) deck.push('hunter')
   if (players >= 8) deck.push('alchemist')
-  if (players >= 10) deck.push('mayor')
   if (players >= 12) deck.push('medium')
   if (players >= 10) deck.push('jester')
   while (deck.length < players) deck.push('villager')
@@ -251,6 +272,24 @@ export async function submitDayVote(gameId: string, target: string | null): Prom
     p_game: gameId,
     p_target: target,
   })
+  if (error) throw error
+}
+
+export async function submitMayorVote(gameId: string, target: string): Promise<void> {
+  const { error } = await client().rpc('submit_mayor_vote', {
+    p_game: gameId,
+    p_target: target,
+  })
+  if (error) throw error
+}
+
+export async function readyDayVote(gameId: string): Promise<void> {
+  const { error } = await client().rpc('ready_day_vote', { p_game: gameId })
+  if (error) throw error
+}
+
+export async function dayTick(gameId: string): Promise<void> {
+  const { error } = await client().rpc('day_tick', { p_game: gameId })
   if (error) throw error
 }
 

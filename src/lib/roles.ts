@@ -143,12 +143,13 @@ export const ROLES: RoleDefinition[] = [
     nameVi: 'Thị trưởng',
     faction: 'village',
     category: 'social',
-    description: 'The village listens. Your vote carries extra weight, as configured by the lobby.',
+    description:
+      'An elected office, not a dealt card. The village elects a mayor on the first day; the chain is worn in public and passes to a new election if its bearer falls.',
     winCondition: 'Eliminate every hostile faction.',
     nightPriority: 0,
-    abilities: ['Extra vote or tie-breaker'],
+    abilities: ['Elected on the first day', 'Exile vote counts twice', 'Breaks a tied vote'],
     unique: true,
-    deckEligible: true,
+    deckEligible: false,
     seesPack: false,
   }),
   role({

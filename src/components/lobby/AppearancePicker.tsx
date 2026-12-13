@@ -18,6 +18,8 @@ const BLURBS: Record<CharacterChoice, string> = {
   wanderer: 'A road-worn drifter in leather.',
   elf: 'Fleet and quiet, draped in dark hides.',
   sentinel: 'A faceless guardian in weathered steel.',
+  maiden: 'Homespun dress, a warm hearth at her back.',
+  elf_maiden: 'Golden-haired, light as the forest air.',
 }
 
 function Turntable({ children }: { children: ReactNode }) {

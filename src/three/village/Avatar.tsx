@@ -1,6 +1,6 @@
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import {
   CHARACTER_MODELS,
@@ -23,6 +23,10 @@ import type {
 
 const WALK_SPEED = 4.2
 const RUN_SPEED = 7.4
+const CROUCH_SPEED = 2.4
+const JUMP_SPEED = 4.6
+const GRAVITY = 12
+const CROUCH_EYE = 0.3
 const BROADCAST_INTERVAL = 0.16
 const SIT_AFTER = 3
 const STOOL_RANGE = 1.05
@@ -30,6 +34,9 @@ const FIRST_PITCH_MIN = -1.05
 const FIRST_PITCH_MAX = 1.05
 const STAND_EYE = 0.92
 const SEAT_EYE = 0.7
+// Aiming needs a level camera so distant souls can reach the center reticle;
+// the default third-person floor keeps the boom above seat height.
+const AIM_PITCH_MIN = -0.12
 
 // Each rig parks the pelvis at a different height in its Sit clip; sink the
 // model so the hips meet the stool seat (~0.51 m) and feet stay near the floor.
@@ -39,6 +46,8 @@ const SEAT_LIFT: Record<CharacterKind, number> = {
   wanderer: -0.09,
   elf: -0.09,
   sentinel: -0.02,
+  maiden: -0.09,
+  elf_maiden: -0.09,
   werewolf: 0,
 }
 
@@ -69,8 +78,12 @@ type AvatarProps = {
   locked?: boolean
   selectable?: boolean
   selected?: boolean
+  aimed?: boolean
+  aiming?: boolean
   pointing?: boolean
-  onSelect?: () => void
+  votes?: number
+  showVotes?: boolean
+  isMayor?: boolean
 }
 
 export function Avatar({
@@ -90,8 +103,12 @@ export function Avatar({
   locked = false,
   selectable = false,
   selected = false,
+  aimed = false,
+  aiming = false,
   pointing = false,
-  onSelect,
+  votes = 0,
+  showVotes = false,
+  isMayor = false,
 }: AvatarProps) {
   const group = useRef<THREE.Group>(null)
   const body = useRef<THREE.Group>(null)
@@ -100,6 +117,7 @@ export function Avatar({
   const aura = useRef<THREE.Mesh>(null)
   const auraMaterial = useRef<THREE.MeshBasicMaterial>(null)
   const keys = useRef<Record<string, boolean>>({})
+  const jump = useRef({ vy: 0, y: 0, ready: true })
   const idleTime = useRef(0)
   const deathAt = useRef(0)
   const animState = useRef<CharacterAnimState>({ action: 'idle', speed: 0 })
@@ -132,15 +150,15 @@ export function Avatar({
   const cineFocus = useMemo(() => new THREE.Vector3(), [])
   const cineLook = useMemo(() => new THREE.Vector3(), [])
   const { gl, camera, clock, scene } = useThree()
-  const [hovered, setHovered] = useState(false)
 
   useEffect(() => {
-    if (!hovered) return
-    document.body.style.cursor = 'pointer'
+    if (!isLocal || !aiming) return
+    const element = gl.domElement
+    element.style.cursor = 'crosshair'
     return () => {
-      document.body.style.cursor = ''
+      element.style.cursor = ''
     }
-  }, [hovered])
+  }, [isLocal, aiming, gl])
 
   const character = useMemo(
     () => characterLookFor(player.user_id, player.character),
@@ -168,6 +186,8 @@ export function Avatar({
         key === 'a' ||
         key === 's' ||
         key === 'd' ||
+        key === 'c' ||
+        key === ' ' ||
         key === 'shift' ||
         key.startsWith('arrow')
       ) {
@@ -198,19 +218,7 @@ export function Avatar({
     if (!isLocal) return
     const element = gl.domElement
     const rig = cameraRig.current
-    const down = (event: PointerEvent) => {
-      if (event.button !== 0) return
-      rig.drag = true
-      rig.lastX = event.clientX
-      rig.lastY = event.clientY
-      element.setPointerCapture?.(event.pointerId)
-    }
-    const move = (event: PointerEvent) => {
-      if (!rig.drag) return
-      const dx = event.clientX - rig.lastX
-      const dy = event.clientY - rig.lastY
-      rig.lastX = event.clientX
-      rig.lastY = event.clientY
+    const applyLook = (dx: number, dy: number) => {
       const sensitivity = cameraSettings.sensitivity
       rig.yaw -= dx * 0.0042 * sensitivity
       const vertical = cameraSettings.invertY ? -dy : dy
@@ -223,10 +231,51 @@ export function Avatar({
       } else {
         rig.pitch = THREE.MathUtils.clamp(
           rig.pitch + vertical * 0.003 * sensitivity,
-          CAMERA_LIMITS.minPitch,
+          aiming ? AIM_PITCH_MIN : CAMERA_LIMITS.minPitch,
           CAMERA_LIMITS.maxPitch,
         )
       }
+    }
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      if (aiming) return
+      rig.drag = true
+      rig.lastX = event.clientX
+      rig.lastY = event.clientY
+      element.setPointerCapture?.(event.pointerId)
+    }
+    if (aiming) {
+      // Seed the mouse-look origin on the next move so stale drag coordinates
+      // never fling the camera on the first frame of aiming.
+      rig.lastX = Number.NaN
+      rig.lastY = Number.NaN
+    }
+    const move = (event: PointerEvent) => {
+      // While aiming, the camera tracks the mouse without holding a button so
+      // the left click stays free to seal the target under the crosshair.
+      if (aiming) {
+        if (event.target !== element) return
+        if (!Number.isFinite(rig.lastX)) {
+          rig.lastX = event.clientX
+          rig.lastY = event.clientY
+          if (event.movementX === 0 && event.movementY === 0) return
+          applyLook(event.movementX, event.movementY)
+          return
+        }
+        const dx = event.movementX !== 0 ? event.movementX : event.clientX - rig.lastX
+        const dy = event.movementY !== 0 ? event.movementY : event.clientY - rig.lastY
+        rig.lastX = event.clientX
+        rig.lastY = event.clientY
+        if (dx === 0 && dy === 0) return
+        applyLook(dx, dy)
+        return
+      }
+      if (!rig.drag) return
+      const dx = event.clientX - rig.lastX
+      const dy = event.clientY - rig.lastY
+      rig.lastX = event.clientX
+      rig.lastY = event.clientY
+      applyLook(dx, dy)
     }
     const up = () => {
       rig.drag = false
@@ -253,6 +302,7 @@ export function Avatar({
   }, [
     isLocal,
     gl,
+    aiming,
     cameraSettings.sensitivity,
     cameraSettings.invertY,
     cameraSettings.mode,
@@ -317,6 +367,7 @@ export function Avatar({
     const elapsed = state.clock.elapsedTime
     let moving = false
     let running = false
+    let crouching = false
 
     if (isLocal) {
       const pressed: Record<string, boolean> =
@@ -326,7 +377,8 @@ export function Avatar({
       const inputZ =
         (pressed.s || pressed.arrowdown ? 1 : 0) - (pressed.w || pressed.arrowup ? 1 : 0)
       moving = inputX !== 0 || inputZ !== 0
-      running = moving && Boolean(pressed.shift)
+      crouching = Boolean(pressed.c)
+      running = moving && Boolean(pressed.shift) && !crouching
 
       if (moving) {
         const forwardX = -Math.sin(cameraRig.current.yaw)
@@ -338,7 +390,7 @@ export function Avatar({
         const length = Math.hypot(dx, dz) || 1
         dx /= length
         dz /= length
-        const speed = running ? RUN_SPEED : WALK_SPEED
+        const speed = crouching ? CROUCH_SPEED : running ? RUN_SPEED : WALK_SPEED
         const next = resolvePosition(
           node.position.x + dx * speed * delta,
           node.position.z + dz * speed * delta,
@@ -353,6 +405,27 @@ export function Avatar({
         node.position.z += (spawn.z - node.position.z) * settle
         node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 10, delta)
       }
+
+      const air = jump.current
+      if (locked || cine.current.active) {
+        air.vy = 0
+        air.y = 0
+      } else {
+        if (pressed[' '] && air.ready && air.y <= 0) {
+          // Hopping out of the seat would leave the sit pose hovering over the
+          // stool, so a jump always starts from standing.
+          idleTime.current = 0
+          air.vy = JUMP_SPEED
+          air.ready = false
+        }
+        if (!pressed[' ']) air.ready = true
+        if (air.y > 0 || air.vy !== 0) {
+          air.vy -= GRAVITY * delta
+          air.y = Math.max(0, air.y + air.vy * delta)
+          if (air.y === 0) air.vy = 0
+        }
+      }
+      node.position.y = air.y
 
       const cameraTarget = state.camera
       const rigState = cameraRig.current
@@ -420,14 +493,16 @@ export function Avatar({
           cameraTarget.lookAt(cineLook)
         }
       } else if (firstPerson) {
-        const seatedNow = locked || (!moving && idleTime.current >= SIT_AFTER)
-        const targetEye = model.height * (seatedNow ? SEAT_EYE : STAND_EYE)
+        const seatedNow =
+          locked || (!moving && !crouching && idleTime.current >= SIT_AFTER)
+        const targetEye =
+          model.height * (seatedNow ? SEAT_EYE : STAND_EYE) - (crouching ? CROUCH_EYE : 0)
         rigState.eyeY += (targetEye - rigState.eyeY) * (1 - Math.exp(-8 * delta))
         const cosPitch = Math.cos(rigState.firstPitch)
-        cameraTarget.position.set(node.position.x, rigState.eyeY, node.position.z)
+        cameraTarget.position.set(node.position.x, rigState.eyeY + node.position.y, node.position.z)
         focusPoint.set(
           node.position.x - Math.sin(rigState.yaw) * cosPitch * 8,
-          rigState.eyeY - Math.sin(rigState.firstPitch) * 8,
+          rigState.eyeY + node.position.y - Math.sin(rigState.firstPitch) * 8,
           node.position.z - Math.cos(rigState.yaw) * cosPitch * 8,
         )
         rigState.effective = 0
@@ -468,7 +543,9 @@ export function Avatar({
     if (alive) deathAt.current = 0
     const deadFor = !alive && deathAt.current ? elapsed - deathAt.current : 0
     const seated =
-      alive && !cine.current.active && (locked || (!moving && idleTime.current > SIT_AFTER))
+      alive &&
+      !cine.current.active &&
+      (locked || (!moving && !crouching && idleTime.current > SIT_AFTER))
     const nearSeat =
       Math.hypot(node.position.x - spawn.x, node.position.z - spawn.z) < STOOL_RANGE
     const onStool = seated && !wolfForm && (locked || nearSeat)
@@ -490,7 +567,14 @@ export function Avatar({
             : 'walk'
           : 'idle'
     animState.current.action = action
-    animState.current.speed = moving ? (running ? RUN_SPEED : WALK_SPEED) : 0
+    animState.current.speed = moving
+      ? crouching
+        ? CROUCH_SPEED
+        : running
+          ? RUN_SPEED
+          : WALK_SPEED
+      : 0
+    animState.current.crouch = crouching ? 1 : 0
     modelHidden.current = !alive && deadFor > 2.3
     if (ghost.current) ghost.current.visible = !alive && deadFor > 1.3
 
@@ -506,9 +590,11 @@ export function Avatar({
         string,
         { x: number; z: number; sx: number; sy: number }
       >
-      const projected = new THREE.Vector3(node.position.x, 1, node.position.z).project(
-        state.camera,
-      )
+      const projected = new THREE.Vector3(
+        node.position.x,
+        node.position.y + 1,
+        node.position.z,
+      ).project(state.camera)
       avatars[player.user_id] = {
         x: Number(node.position.x.toFixed(2)),
         z: Number(node.position.z.toFixed(2)),
@@ -527,11 +613,20 @@ export function Avatar({
           effective: cameraRig.current.effective,
         }
         debug.__villageAnim = {
-          speed: moving ? (running ? RUN_SPEED : WALK_SPEED) : 0,
+          speed: moving
+            ? crouching
+              ? CROUCH_SPEED
+              : running
+                ? RUN_SPEED
+                : WALK_SPEED
+            : 0,
           running,
+          crouching,
           sitting: seated,
           stool: onStool,
           stoolY: Number((body.current?.position.y ?? 0).toFixed(3)),
+          air: Number(node.position.y.toFixed(2)),
+          vy: Number(jump.current.vy.toFixed(2)),
           dead: !alive,
           action,
           model: kind,
@@ -633,23 +728,15 @@ export function Avatar({
           <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.62, 0.7, 40]} />
             <meshBasicMaterial
-              color={selected || hovered ? '#ffd98a' : '#e9e1cf'}
+              color={selected || aimed ? '#ffd98a' : '#e9e1cf'}
               transparent
-              opacity={selected || hovered ? 0.95 : 0.32}
+              opacity={selected || aimed ? 0.95 : 0.32}
               depthWrite={false}
             />
           </mesh>
           <mesh
             position={[0, 1, 0]}
-            onClick={(event) => {
-              event.stopPropagation()
-              onSelect?.()
-            }}
-            onPointerOver={(event) => {
-              event.stopPropagation()
-              setHovered(true)
-            }}
-            onPointerOut={() => setHovered(false)}
+            userData={{ aimTarget: player.user_id }}
           >
             <cylinderGeometry args={[0.45, 0.45, 2, 10]} />
             <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -675,7 +762,7 @@ export function Avatar({
         <div className="flex select-none flex-col items-center gap-1 whitespace-nowrap">
           <div
             className={`flex items-center gap-1.5 rounded-full border bg-black/70 px-2.5 py-0.5 text-[11px] backdrop-blur ${
-              isSelf ? 'border-gold/45 text-gold' : 'border-white/15 text-white/85'
+              isSelf || isMayor ? 'border-gold/45 text-gold' : 'border-white/15 text-white/85'
             }`}
           >
             <span
@@ -686,6 +773,9 @@ export function Avatar({
             {isSelf && (
               <span className="text-[8px] tracking-[0.16em] text-gold/80 uppercase">You</span>
             )}
+            {isMayor && (
+              <span className="text-[8px] tracking-[0.16em] text-gold/90 uppercase">Mayor</span>
+            )}
             {player.is_bot && (
               <span className="text-[8px] tracking-[0.16em] text-moonlight/70 uppercase">AI</span>
             )}
@@ -693,6 +783,15 @@ export function Avatar({
               <span className="text-[8px] tracking-[0.16em] text-white/35 uppercase">Fell</span>
             )}
           </div>
+          {showVotes && votes > 0 && (
+            <div
+              data-vote-count={votes}
+              className="flex items-center gap-1 rounded-full border border-gold/50 bg-gold/15 px-2 py-0.5 text-[10px] font-medium text-gold backdrop-blur"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-gold" />
+              {votes} {votes === 1 ? 'vote' : 'votes'}
+            </div>
+          )}
           {effect && (
             <div
               className="rounded-full border bg-black/60 px-2 py-0.5 text-[9px] tracking-[0.16em] uppercase backdrop-blur"

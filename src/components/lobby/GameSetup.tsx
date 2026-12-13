@@ -256,7 +256,7 @@ export function GameSetup({
                   {FACTIONS[faction].label}
                 </p>
                 <div className="grid gap-1">
-                  {ROLES.filter((r) => r.faction === faction).map((role) => {
+                  {ROLES.filter((r) => r.faction === faction && r.deckEligible).map((role) => {
                     const n = counts[role.key] ?? 0
                     return (
                       <div

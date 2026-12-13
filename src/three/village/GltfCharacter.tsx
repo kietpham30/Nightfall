@@ -10,7 +10,19 @@ import {
   type CharacterKind,
 } from './characterModels'
 
-export type CharacterAnimState = { action: CharacterAction; speed: number }
+export type CharacterAnimState = { action: CharacterAction; speed: number; crouch?: number }
+
+// The three rig families bend the spine around different local axes.
+const STOOP_RIG: Partial<Record<CharacterKind, 'ue' | 'mixamo' | 'wolf'>> = {
+  dwarf: 'mixamo',
+  sentinel: 'mixamo',
+  werewolf: 'wolf',
+}
+const STOOP = {
+  ue: { pattern: /^spine_0[1-5](_\d+)?$/, axis: 'z' as const, step: 0.08 },
+  mixamo: { pattern: /^mixamorig:?Spine[012]?(_\d+)?$/, axis: 'x' as const, step: 0.35 },
+  wolf: { pattern: /^Spine(0[12])?(_\d+)?$/, axis: 'x' as const, step: 0.4 },
+}
 
 type Props = {
   kind: CharacterKind
@@ -25,6 +37,8 @@ const TINT: Record<CharacterKind, { saturation: number; lightness: number; stren
   wanderer: { saturation: 0.35, lightness: 0.82, strength: 0.16 },
   elf: { saturation: 0.3, lightness: 0.86, strength: 0.1 },
   sentinel: { saturation: 0.28, lightness: 0.85, strength: 0.22 },
+  maiden: { saturation: 0.52, lightness: 0.66, strength: 0.24 },
+  elf_maiden: { saturation: 0.32, lightness: 0.72, strength: 0.14 },
   werewolf: { saturation: 0.35, lightness: 0.78, strength: 0.22 },
 }
 
@@ -33,8 +47,10 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
   const { scene, animations } = useGLTF(model.path)
   const groupRef = useRef<THREE.Group>(null)
   const current = useRef<CharacterAction | null>(null)
+  const crouch = useRef(0)
+  const stoopScratch = useMemo(() => ({ euler: new THREE.Euler(), quat: new THREE.Quaternion() }), [])
 
-  const { root, mixer, actions } = useMemo(() => {
+  const { root, mixer, actions, stoopBones, stoopAxis, stoopStep } = useMemo(() => {
     const cloned = cloneSkeleton(scene)
     // Skinned bounds from Box3 disagree with the rendered skeleton on rigs with
     // baked armature scale (FBX cm units), so normalize against the bones.
@@ -105,7 +121,20 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
       const clip = clipMap.get(clipFor(action))
       if (clip) actionMap.set(action, activeMixer.clipAction(clip))
     }
-    return { root: cloned, mixer: activeMixer, actions: actionMap }
+    const stoop = STOOP[STOOP_RIG[kind] ?? 'ue']
+    const stoopBones: THREE.Bone[] = []
+    cloned.traverse((object) => {
+      const bone = object as THREE.Bone
+      if (bone.isBone && stoop.pattern.test(bone.name)) stoopBones.push(bone)
+    })
+    return {
+      root: cloned,
+      mixer: activeMixer,
+      actions: actionMap,
+      stoopBones,
+      stoopAxis: stoop.axis,
+      stoopStep: stoop.step,
+    }
   }, [scene, animations, kind, hue, model.height])
 
   useFrame((_, delta) => {
@@ -141,6 +170,17 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
       active.setEffectiveTimeScale(timeScale)
     }
     mixer.update(delta)
+    const targetCrouch = state.current?.crouch ?? 0
+    crouch.current += (targetCrouch - crouch.current) * (1 - Math.exp(-12 * delta))
+    if (crouch.current > 0.01 && stoopBones.length > 0) {
+      const angle = stoopStep * crouch.current
+      if (stoopAxis === 'x') stoopScratch.euler.set(angle, 0, 0)
+      else stoopScratch.euler.set(0, 0, angle)
+      stoopScratch.quat.setFromEuler(stoopScratch.euler)
+      // The mixer rewrote every bone this frame, so this adds a stoop on top
+      // of the current pose instead of drifting.
+      for (const bone of stoopBones) bone.quaternion.multiply(stoopScratch.quat)
+    }
   })
 
   return (
