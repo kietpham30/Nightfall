@@ -15,7 +15,39 @@ export type CharacterChoice =
   | 'sentinel'
   | 'maiden'
   | 'elf_maiden'
-export type CharacterAction = 'idle' | 'walk' | 'run' | 'sit' | 'sitTalk' | 'point' | 'death'
+export type CharacterAction =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'sit'
+  | 'sitTalk'
+  | 'point'
+  | 'death'
+  | 'jump'
+  | 'turnLeft'
+  | 'turnRight'
+  | 'sitDown'
+  | 'standUp'
+
+export type CharacterRig = 'mixamo' | 'wolf' | 'ue'
+
+export const CHARACTER_RIGS: Record<CharacterKind, CharacterRig> = {
+  dwarf: 'mixamo',
+  knight: 'ue',
+  wanderer: 'ue',
+  elf: 'ue',
+  sentinel: 'mixamo',
+  maiden: 'ue',
+  elf_maiden: 'ue',
+  werewolf: 'wolf',
+}
+
+// Jump / turn / sit transitions for the four supplied clips, retargeted per rig.
+export const RIG_EXTRA_ANIMS: Record<CharacterRig, string> = {
+  mixamo: '/models/anim/mixamo-extra.glb',
+  wolf: '/models/anim/wolf-extra.glb',
+  ue: '/models/anim/ue-extra.glb',
+}
 
 export const CHARACTER_CHOICES: CharacterChoice[] = [
   'dwarf',
@@ -109,6 +141,11 @@ const CLIP_NAMES: Record<CharacterAction, string> = {
   sitTalk: 'SitTalk',
   point: 'Point',
   death: 'Death',
+  jump: 'Jump',
+  turnLeft: 'TurnLeft',
+  turnRight: 'TurnRight',
+  sitDown: 'SitDown',
+  standUp: 'StandUp',
 }
 
 export function clipFor(action: CharacterAction) {

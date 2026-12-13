@@ -5,6 +5,8 @@ import * as THREE from 'three'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import {
   CHARACTER_MODELS,
+  CHARACTER_RIGS,
+  RIG_EXTRA_ANIMS,
   clipFor,
   type CharacterAction,
   type CharacterKind,
@@ -19,6 +21,27 @@ const WALK_CADENCE = 0.94
 const RUN_CADENCE = 0.62
 const WALK_REF = 3.4
 const RUN_REF = 6.4
+// The jump clip carries a crouch anticipation plus landing recovery; the
+// controller applies its own vertical physics. Start past the anticipation and
+// compress the rest so the landing crouch coincides with touchdown.
+const JUMP_CLIP_START = 0.45
+const JUMP_PLAYBACK = 1.35
+const EXTRA_ACTIONS: CharacterAction[] = [
+  'jump',
+  'turnLeft',
+  'turnRight',
+  'sitDown',
+  'standUp',
+]
+const ONE_SHOT: CharacterAction[] = [
+  'death',
+  'point',
+  'jump',
+  'turnLeft',
+  'turnRight',
+  'sitDown',
+  'standUp',
+]
 const isLocomotion = (action: CharacterAction | null) =>
   action === 'walk' || action === 'run'
 
@@ -54,7 +77,9 @@ const TINT: Record<CharacterKind, { saturation: number; lightness: number; stren
 
 export function GltfCharacter({ kind, hue, state, hidden }: Props) {
   const model = CHARACTER_MODELS[kind]
+  const extraPath = RIG_EXTRA_ANIMS[CHARACTER_RIGS[kind]]
   const { scene, animations } = useGLTF(model.path)
+  const extra = useGLTF(extraPath)
   const groupRef = useRef<THREE.Group>(null)
   const current = useRef<CharacterAction | null>(null)
   const crouch = useRef(0)
@@ -132,6 +157,14 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
       const clip = clipMap.get(clipFor(action))
       if (clip) actionMap.set(action, activeMixer.clipAction(clip))
     }
+    // Transitions ship as a separate animation-only GLB; the mixer binds them
+    // to this clone by node name.
+    for (const clip of extra.animations) {
+      const action = clip.name as CharacterAction
+      if (EXTRA_ACTIONS.includes(action)) {
+        actionMap.set(action, activeMixer.clipAction(clip))
+      }
+    }
     const stoop = STOOP[STOOP_RIG[kind] ?? 'ue']
     const stoopBones: THREE.Bone[] = []
     cloned.traverse((object) => {
@@ -146,7 +179,7 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
       stoopAxis: stoop.axis,
       stoopStep: stoop.step,
     }
-  }, [scene, animations, kind, hue, model.height])
+  }, [scene, animations, extra.animations, kind, hue, model.height])
 
   useFrame((_, delta) => {
     if (groupRef.current) groupRef.current.visible = !hidden.current
@@ -171,8 +204,9 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
           next.time = phase * next.getClip().duration
         } else {
           next.reset()
+          if (wanted === 'jump') next.time = JUMP_CLIP_START
         }
-        if (wanted === 'death' || wanted === 'point') {
+        if (ONE_SHOT.includes(wanted)) {
           next.setLoop(THREE.LoopOnce, 1)
           next.clampWhenFinished = true
         } else {
@@ -195,6 +229,12 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
       } else if (current.current === 'run') {
         goal =
           (duration / RUN_CADENCE) * THREE.MathUtils.clamp(speed / RUN_REF, 0.8, 1.15)
+      } else if (current.current === 'jump') {
+        goal = JUMP_PLAYBACK
+      } else if (current.current === 'standUp') {
+        // The reversed clip runs 2.23 s; the controller only holds the
+        // stand-up window for 1.3 s, so play it fast enough to finish inside.
+        goal = 1.7
       }
       timeScale.current = THREE.MathUtils.damp(timeScale.current, goal, 8, delta)
       active.setEffectiveTimeScale(timeScale.current)
@@ -222,4 +262,7 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
 
 for (const config of Object.values(CHARACTER_MODELS)) {
   useGLTF.preload(config.path)
+}
+for (const path of Object.values(RIG_EXTRA_ANIMS)) {
+  useGLTF.preload(path)
 }

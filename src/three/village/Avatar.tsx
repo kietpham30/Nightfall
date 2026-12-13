@@ -28,6 +28,13 @@ const WALK_SPEED = 3.4
 const RUN_SPEED = 6.4
 const CROUCH_SPEED = 2.2
 const JUMP_SPEED = 4.6
+// The retargeted sit clip reaches the seated loop pose 70% in; the controller
+// crossfades there so the last stretch is never seen.
+const SIT_DOWN_TIME = 1.56
+const SIT_UP_TIME = 1.3
+const STAND_LOCK = 0.55
+const TURN_TIME = 0.8
+const TURN_MIN_ANGLE = 2.0
 const GRAVITY = 12
 const CROUCH_EYE = 0.3
 const BROADCAST_INTERVAL = 0.16
@@ -143,6 +150,11 @@ export function Avatar({
   const moveSpeed = useRef(0)
   const remoteSpeed = useRef(0)
   const moveDir = useRef({ x: 0, z: 1 })
+  const sitPhase = useRef<'stand' | 'down' | 'seated' | 'up'>('stand')
+  const sitPhaseUntil = useRef(0)
+  const seatBlend = useRef(0)
+  const turnUntil = useRef(0)
+  const turnDir = useRef<'turnLeft' | 'turnRight'>('turnLeft')
   const focusPoint = useMemo(() => new THREE.Vector3(), [])
   const cameraGoal = useMemo(() => new THREE.Vector3(), [])
   const cameraRig = useRef({
@@ -416,6 +428,8 @@ export function Avatar({
     let moving = false
     let running = false
     let crouching = false
+    let turning = false
+    let airborne = false
 
     if (isLocal) {
       const pressed: Record<string, boolean> =
@@ -445,13 +459,35 @@ export function Avatar({
           Math.sin(face - node.rotation.y),
           Math.cos(face - node.rotation.y),
         )
-        node.rotation.y = dampAngle(node.rotation.y, face, 9, delta)
+        // A sharp change from a near standstill pivots in place first, using
+        // the turn clips instead of skating through a 180° at walk speed.
+        if (
+          moveSpeed.current < 0.6 &&
+          Math.abs(offAxis) > TURN_MIN_ANGLE &&
+          elapsed >= turnUntil.current &&
+          jump.current.y <= 0 &&
+          !crouching
+        ) {
+          turnDir.current = offAxis > 0 ? 'turnLeft' : 'turnRight'
+          turnUntil.current = elapsed + TURN_TIME
+        }
+        turning = elapsed < turnUntil.current
+        node.rotation.y = dampAngle(node.rotation.y, face, turning ? 7 : 9, delta)
         // Sharp direction changes pivot first, then build speed, so the legs
-        // never skate sideways at full pace.
+        // never skate sideways at full pace. Standing up from a stool holds the
+        // first steps until the body has cleared the seat.
         const align = Math.max(0, Math.cos(offAxis))
         const speed = crouching ? CROUCH_SPEED : running ? RUN_SPEED : WALK_SPEED
-        const goal = speed * (0.3 + 0.7 * align * align)
-        moveSpeed.current = THREE.MathUtils.damp(moveSpeed.current, goal, 9, delta)
+        const standLock =
+          sitPhase.current === 'up' &&
+          elapsed < sitPhaseUntil.current - SIT_UP_TIME + STAND_LOCK
+        const goal = turning || standLock ? 0 : speed * (0.3 + 0.7 * align * align)
+        moveSpeed.current = THREE.MathUtils.damp(
+          moveSpeed.current,
+          goal,
+          turning ? 14 : 9,
+          delta,
+        )
       } else {
         moveSpeed.current = THREE.MathUtils.damp(moveSpeed.current, 0, 14, delta)
       }
@@ -481,6 +517,7 @@ export function Avatar({
           // Hopping out of the seat would leave the sit pose hovering over the
           // stool, so a jump always starts from standing.
           idleTime.current = 0
+          sitPhase.current = 'stand'
           air.vy = JUMP_SPEED
           air.ready = false
         }
@@ -490,6 +527,7 @@ export function Avatar({
           air.y = Math.max(0, air.y + air.vy * delta)
           if (air.y === 0) air.vy = 0
         }
+        airborne = air.y > 0 || air.vy > 0
       }
       node.position.y = air.y
 
@@ -625,36 +663,79 @@ export function Avatar({
     if (!alive && deathAt.current === 0) deathAt.current = elapsed
     if (alive) deathAt.current = 0
     const deadFor = !alive && deathAt.current ? elapsed - deathAt.current : 0
-    const seated =
+    const wantsSeat =
       alive &&
       !cine.current.active &&
-      (locked || (!moving && !crouching && idleTime.current > SIT_AFTER))
+      (locked || (!moving && !crouching && !airborne && idleTime.current > SIT_AFTER))
     const nearSeat =
       Math.hypot(node.position.x - spawn.x, node.position.z - spawn.z) < STOOL_RANGE
-    const onStool = seated && !wolfForm && (locked || nearSeat)
-    if (onStool && !lookFirst) node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 6, delta)
+    const canSeat = wantsSeat && !wolfForm && (locked || nearSeat)
+    if (!alive) {
+      sitPhase.current = 'stand'
+      sitPhaseUntil.current = 0
+    } else if (sitPhase.current === 'stand') {
+      if (canSeat) {
+        sitPhase.current = 'down'
+        sitPhaseUntil.current = elapsed + SIT_DOWN_TIME
+      }
+    } else if (sitPhase.current === 'down') {
+      // Standing up mid-descent would replay the seated-to-standing clip from
+      // the wrong pose; drop back to standing and let the fade cover it.
+      if (!canSeat) {
+        sitPhase.current = 'stand'
+        sitPhaseUntil.current = 0
+      } else if (elapsed >= sitPhaseUntil.current) {
+        sitPhase.current = 'seated'
+        sitPhaseUntil.current = 0
+      }
+    } else if (sitPhase.current === 'seated') {
+      // Walking away or losing the stool stands the character up through the
+      // reversed clip instead of snapping out of the seated pose.
+      if (!canSeat) {
+        sitPhase.current = 'up'
+        sitPhaseUntil.current = elapsed + SIT_UP_TIME
+      }
+    } else if (canSeat && !moving) {
+      sitPhase.current = 'down'
+      sitPhaseUntil.current = elapsed + SIT_DOWN_TIME
+    } else if (elapsed >= sitPhaseUntil.current) {
+      sitPhase.current = 'stand'
+      sitPhaseUntil.current = 0
+    }
+    const seated = sitPhase.current === 'down' || sitPhase.current === 'seated'
+    if (seated && !lookFirst) node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 6, delta)
     if (lookFirst && !moving) {
       node.rotation.y = dampAngle(node.rotation.y, cameraRig.current.yaw + Math.PI, 10, delta)
     }
-    const lift = onStool ? SEAT_LIFT[kind] : 0
-    if (body.current) {
-      body.current.position.y += (lift - body.current.position.y) * (1 - Math.exp(-10 * delta))
-    }
+    // The seat lift rides along with the transition clips so the hips meet the
+    // stool exactly when the seated loop takes over.
+    const seatTarget = sitPhase.current === 'down' || sitPhase.current === 'seated' ? 1 : 0
+    const seatRate = sitPhase.current === 'down' ? 2.4 : sitPhase.current === 'up' ? 2.2 : 10
+    seatBlend.current += (seatTarget - seatBlend.current) * (1 - Math.exp(-seatRate * delta))
+    if (body.current) body.current.position.y = seatBlend.current * SEAT_LIFT[kind]
     if (label.current) label.current.position.y = body.current?.position.y ?? 0
     // Keep the walk cycle while momentum bleeds off so a stop does not snap to
     // an idle pose in the middle of a stride.
     const locomotion = moving || moveSpeed.current > 0.3
     const action: CharacterAction = !alive
       ? 'death'
-      : seated
-        ? pointing
-          ? 'point'
-          : 'sit'
-        : locomotion
-          ? running
-            ? 'run'
-            : 'walk'
-          : 'idle'
+      : airborne
+        ? 'jump'
+        : sitPhase.current === 'down'
+          ? 'sitDown'
+          : sitPhase.current === 'up'
+            ? 'standUp'
+            : sitPhase.current === 'seated'
+              ? pointing
+                ? 'point'
+                : 'sit'
+              : turning
+                ? turnDir.current
+                : locomotion
+                  ? running
+                    ? 'run'
+                    : 'walk'
+                  : 'idle'
     animState.current.action = action
     animState.current.speed = isLocal ? moveSpeed.current : remoteSpeed.current
     animState.current.crouch = crouching ? 1 : 0
@@ -704,10 +785,12 @@ export function Avatar({
           running,
           crouching,
           sitting: seated,
-          stool: onStool,
+          sitPhase: sitPhase.current,
+          stool: sitPhase.current === 'seated',
           stoolY: Number((body.current?.position.y ?? 0).toFixed(3)),
           air: Number(node.position.y.toFixed(2)),
           vy: Number(jump.current.vy.toFixed(2)),
+          turning,
           dead: !alive,
           action,
           model: kind,
