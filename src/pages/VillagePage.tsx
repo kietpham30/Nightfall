@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { GameChat } from '../components/game/GameChat'
+import { RoleCard } from '../components/game/RoleCard'
 import { AppearancePicker } from '../components/lobby/AppearancePicker'
 import { MoonLoader } from '../components/ui/MoonLoader'
 import { VoiceBar } from '../components/voice/VoiceBar'
 import { errorMessage } from '../lib/errors'
 import {
+  confirmRole,
   getGameState,
+  nightTick,
+  submitCupidPair,
   submitDayVote,
   submitHunterShot,
   submitNightAction,
   type GameState,
   type NightActionKind,
 } from '../lib/games'
+import { abandonPractice, mapPracticeError, practiceStep } from '../lib/practice'
 import { getCharacters } from '../lib/progress'
 import { FACTIONS, getRole, type Faction } from '../lib/roles'
 import { supabase } from '../lib/supabase'
@@ -27,6 +33,7 @@ import type {
   VillagePhase,
   VillagePosition,
   VillagePositions,
+  WorldFxEvent,
 } from '../three/village/types'
 
 type StoredPosition = VillagePosition & { at: number }
@@ -45,6 +52,8 @@ const ACTION_FX: Record<
   override: { kind: 'hunt', color: '#d85353', label: 'Alpha command' },
   silent_kill: { kind: 'hunt', color: '#a8456e', label: 'Silent kill' },
   curse: { kind: 'hunt', color: '#8a5a9e', label: 'Wolven curse' },
+  pair: { kind: 'bond', color: '#e79bd0', label: 'Cupid’s bond' },
+  swap: { kind: 'vision', color: '#c9a6ff', label: 'Fates exchanged' },
 }
 
 type UiActionKind = NightActionKind | 'vote' | 'shot'
@@ -64,6 +73,8 @@ const PICK_VERBS: Record<UiActionKind, string> = {
   protect: 'Raise a ward over',
   heal: 'Feed the draught to',
   poison: 'Poison',
+  swap: 'Exchange fates with',
+  pair: 'Bind as lovers',
   skip: 'Abstain',
   vote: 'Cast a ballot against',
   shot: 'Fire at',
@@ -73,8 +84,14 @@ const ACTION_ERRORS: Record<string, string> = {
   action_not_allowed: 'That action cannot be used right now.',
   target_not_allowed: 'That soul cannot be chosen.',
   invalid_target: 'That soul cannot be chosen.',
+  invalid_action: 'That action is not part of the night script.',
   already_submitted: 'Your decision is already sealed.',
+  action_already_submitted: 'Your decision is already sealed for tonight.',
+  turn_timed_out: 'The call has passed. The night moves on without you.',
+  one_potion_per_night: 'Only one potion may be used each night.',
+  guardian_repeat: 'The ward cannot rest on the same soul twice in a row.',
   not_night: 'The night has passed.',
+  not_your_turn: 'Not your call yet — the roles are called one by one.',
   not_day: 'The vote is closed.',
   not_hunter: 'The last shot has passed.',
   dead_cannot: 'The dead cannot act.',
@@ -125,6 +142,7 @@ function friendlyError(error: unknown): string {
 
 export default function VillagePage() {
   const { code = '' } = useParams()
+  const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const profileCharacter = useAuthStore((state) => state.profile?.character)
   const [state, setState] = useState<GameState | null>(null)
@@ -137,7 +155,13 @@ export default function VillagePage() {
   const [cameraSettings, setCameraSettings] = useState<CameraSettings>(loadCameraSettings)
   const [cameraOpen, setCameraOpen] = useState(false)
   const [appearanceOpen, setAppearanceOpen] = useState(false)
+  const [roleOpen, setRoleOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [reportsOpen, setReportsOpen] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const [cameraResetAt, setCameraResetAt] = useState(0)
+  const revealShown = useRef<string | null>(null)
   const sendRef = useRef<((x: number, z: number, yaw: number) => void) | null>(null)
 
   useEffect(() => {
@@ -221,6 +245,64 @@ export default function VillagePage() {
       void sb.removeChannel(channel)
     }
   }, [gameId, refresh])
+
+  useEffect(() => {
+    if (!state?.me || state.game.phase !== 'role_reveal') return
+    if (revealShown.current === state.game.id) return
+    revealShown.current = state.game.id
+    setRoleOpen(true)
+  }, [state])
+
+  const practice = state?.game.is_practice ?? false
+  const phase = state?.game.phase
+
+  useEffect(() => {
+    if (!practice || !gameId) return
+    if (phase !== 'night' && phase !== 'day' && phase !== 'hunter') return
+    let active = true
+    let running = false
+    const tick = async () => {
+      if (!active || running) return
+      running = true
+      try {
+        await practiceStep(gameId)
+        if (active) await refresh()
+      } catch (err) {
+        if (active) setError(mapPracticeError(err))
+      } finally {
+        running = false
+      }
+    }
+    const timer = window.setInterval(() => void tick(), 2600)
+    void tick()
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [practice, phase, gameId, refresh])
+
+  useEffect(() => {
+    if (!roleOpen && !chatOpen && !reportsOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setRoleOpen(false)
+      setChatOpen(false)
+      setReportsOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [roleOpen, chatOpen, reportsOpen])
+
+  const leavePractice = useCallback(async () => {
+    if (!state || leaving) return
+    setLeaving(true)
+    try {
+      await abandonPractice(state.game.id)
+    } catch {
+      // The table may already be gone.
+    }
+    navigate('/menu', { replace: true })
+  }, [state, leaving, navigate])
 
   useEffect(() => {
     if (!state || !gameId) return
@@ -367,6 +449,81 @@ export default function VillagePage() {
   const [cinematic, setCinematic] = useState<VillageCinematic | null>(null)
   const seenCinematics = useRef<Set<string>>(new Set())
 
+  const [worldFx, setWorldFx] = useState<WorldFxEvent[]>([])
+  const seenWorldFx = useRef<Set<string>>(new Set())
+  const fxPrimed = useRef(false)
+
+  const pushWorldFx = useCallback((event: WorldFxEvent) => {
+    if (seenWorldFx.current.has(event.key)) return
+    seenWorldFx.current.add(event.key)
+    setWorldFx((list) => [...list, event])
+    window.setTimeout(() => {
+      setWorldFx((list) => list.filter((entry) => entry.key !== event.key))
+    }, 5200)
+  }, [])
+
+  useEffect(() => {
+    if (!state || !userId) return
+    const game = state.game.id
+    const night = state.game.night_number
+    const day = state.game.day_number
+    const collect: WorldFxEvent[] = []
+    if (state.game.phase === 'night' && state.night.mine && state.night.call_total > 0) {
+      collect.push({
+        key: `${game}:call:${night}:${state.night.step}`,
+        kind: 'call',
+        color: '#e8c66a',
+        userId,
+      })
+    }
+    for (const death of state.summary.deaths ?? []) {
+      collect.push({
+        key: `${game}:soul:n${night}:${death.user_id}`,
+        kind: 'soul',
+        color: '#9fc6ff',
+        userId: death.user_id,
+      })
+    }
+    if (state.day_summary.executed) {
+      collect.push({
+        key: `${game}:judgment:d${day}:${state.day_summary.executed.user_id}`,
+        kind: 'judgment',
+        color: '#d85353',
+        userId: state.day_summary.executed.user_id,
+      })
+    }
+    for (const death of state.day_summary.extra_deaths ?? []) {
+      collect.push({
+        key: `${game}:soul:extra:d${day}:${death.user_id}`,
+        kind: 'soul',
+        color: '#9fc6ff',
+        userId: death.user_id,
+      })
+    }
+    if (state.game.phase === 'day' && state.day.my_vote) {
+      collect.push({
+        key: `${game}:ballot:d${day}:${state.day.my_vote}`,
+        kind: 'ballot',
+        color: '#f0cf7f',
+        userId: state.day.my_vote,
+      })
+    }
+    if (!fxPrimed.current) {
+      // A fresh load must not replay last night's deaths or an old verdict.
+      fxPrimed.current = true
+      for (const event of collect) seenWorldFx.current.add(event.key)
+      return
+    }
+    for (const event of collect) pushWorldFx(event)
+  }, [state, userId, pushWorldFx])
+
+  useEffect(() => {
+    if (!state || !userId || !cinematic || cinematic.kind !== 'hunt') return
+    const role = getRole(state.me?.role_key ?? '')
+    if (role?.faction !== 'werewolf') return
+    pushWorldFx({ key: `${cinematic.key}:shift`, kind: 'shift', color: '#b07dff', userId })
+  }, [state, userId, cinematic, pushWorldFx])
+
   useEffect(() => {
     if (!cinematicRequest) return
     if (seenCinematics.current.has(cinematicRequest.key)) return
@@ -431,13 +588,18 @@ export default function VillagePage() {
     }
 
     if (phase === 'night') {
+      if (!state.night.mine) return options
+      // A sealed decision is final: the server refuses a second submission.
+      if (state.night.my_actions.length > 0) return options
       const role = getRole(meState.role_key)
       if (!role) return options
+      const rules = state.settings.night_rules
       const packIds = new Set((state.pack ?? []).map((member) => member.user_id))
       const isWolf = role.faction === 'werewolf'
       const wolfTargets = others.filter((player) => !packIds.has(player.user_id))
       if (isWolf) add('kill', 'Pack vote', wolfTargets)
       if (role.key === 'white_wolf' || role.key === 'assassin') add('kill', 'Night kill', others)
+      if (role.key === 'hunter') add('kill', 'Nightly shot', others)
       if (role.key === 'alpha_wolf' && !meState.used_override) {
         add('override', 'Alpha override', wolfTargets)
       }
@@ -450,9 +612,13 @@ export default function VillagePage() {
         add(
           'protect',
           'Raise a ward',
-          alive.filter((player) => player.user_id !== meState.guardian_last_target),
+          rules?.guardian_allow_repeat
+            ? alive
+            : alive.filter((player) => player.user_id !== meState.guardian_last_target),
         )
       }
+      if (role.key === 'cupid') add('pair', 'Bind two lovers', others)
+      if (role.key === 'thief') add('swap', 'Exchange fates', others)
       if (role.key === 'alchemist') {
         const healingTonight = state.night.my_actions.some((action) => action.action === 'heal')
         const poisonTonight = state.night.my_actions.some((action) => action.action === 'poison')
@@ -469,11 +635,22 @@ export default function VillagePage() {
 
   const canSkipNight = useMemo(() => {
     if (!state?.me || !state.me.is_alive || state.game.phase !== 'night') return false
+    if (!state.night.mine) return false
+    if (state.night.my_actions.length > 0) return false
     const role = getRole(state.me.role_key)
     if (!role) return false
     return (
       role.faction === 'werewolf' ||
-      ['seer', 'guardian', 'alchemist', 'white_wolf', 'assassin'].includes(role.key)
+      [
+        'seer',
+        'guardian',
+        'alchemist',
+        'white_wolf',
+        'assassin',
+        'hunter',
+        'cupid',
+        'thief',
+      ].includes(role.key)
     )
   }, [state])
 
@@ -492,13 +669,19 @@ export default function VillagePage() {
   const activeAction =
     actionOptions.find((option) => option.kind === chosenAction) ?? actionOptions[0] ?? null
 
-  const [picked, setPicked] = useState<{ kind: UiActionKind; userId: string } | null>(null)
+  const [picked, setPicked] = useState<{
+    kind: UiActionKind
+    userId: string
+    secondId?: string
+  } | null>(null)
+  const [pairFirst, setPairFirst] = useState<string | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
   useEffect(() => {
     setPicked(null)
+    setPairFirst(null)
     setActionError(null)
   }, [state?.game.phase, state?.game.night_number, state?.game.day_number])
 
@@ -509,15 +692,19 @@ export default function VillagePage() {
   }, [actionNotice])
 
   const runAction = useCallback(
-    async (kind: UiActionKind, target: string | null) => {
+    async (kind: UiActionKind, target: string | null, secondTarget?: string | null) => {
       if (!state || actionBusy) return
       setActionBusy(true)
       setActionError(null)
       try {
         if (kind === 'vote') await submitDayVote(state.game.id, target)
         else if (kind === 'shot') await submitHunterShot(state.game.id, target)
-        else await submitNightAction(state.game.id, kind, target)
+        else if (kind === 'pair') {
+          if (!target || !secondTarget) throw new Error('invalid_target')
+          await submitCupidPair(state.game.id, target, secondTarget)
+        } else await submitNightAction(state.game.id, kind, target)
         setPicked(null)
+        setPairFirst(null)
         setActionNotice(
           kind === 'vote'
             ? target
@@ -525,7 +712,11 @@ export default function VillagePage() {
               : 'You abstained from the vote.'
             : kind === 'shot'
               ? 'The last shot is fired.'
-              : 'Your decision is sealed.',
+              : kind === 'pair'
+                ? 'The bond is sealed.'
+                : kind === 'swap'
+                  ? 'Your fates are woven together.'
+                  : 'Your decision is sealed.',
         )
         await refresh()
       } catch (err) {
@@ -537,15 +728,69 @@ export default function VillagePage() {
     [state, actionBusy, refresh],
   )
 
+  const confirmMyRole = useCallback(async () => {
+    if (!state || confirming) return
+    setConfirming(true)
+    setActionError(null)
+    try {
+      await confirmRole(state.game.id)
+      await refresh()
+      setRoleOpen(false)
+    } catch (err) {
+      setActionError(friendlyActionError(err))
+    } finally {
+      setConfirming(false)
+    }
+  }, [state, confirming, refresh])
+
   const handlePick = useCallback(
     (id: string) => {
       if (!activeAction || actionBusy) return
       if (!activeAction.targets.has(id)) return
       setActionError(null)
+      if (activeAction.kind === 'pair') {
+        if (!pairFirst) {
+          setPairFirst(id)
+          return
+        }
+        if (id === pairFirst) {
+          setPairFirst(null)
+          return
+        }
+        setPicked({ kind: 'pair', userId: pairFirst, secondId: id })
+        return
+      }
       setPicked({ kind: activeAction.kind, userId: id })
     },
-    [activeAction, actionBusy],
+    [activeAction, actionBusy, pairFirst],
   )
+
+  // A timeout never resolves inside the rejected submission; the first client
+  // to reach the deadline asks the server to seal the skipped call.
+  useEffect(() => {
+    if (!gameId || !state || state.game.phase !== 'night') return
+    if ((state.night.timeout ?? 0) <= 0 || !state.night.deadline) return
+    const deadline = new Date(state.night.deadline).getTime()
+    if (!Number.isFinite(deadline)) return
+    let active = true
+    const delay = Math.min(Math.max(0, deadline - Date.now()) + 300, 30_000)
+    const timer = window.setTimeout(async () => {
+      if (Date.now() < deadline) {
+        if (active) await refresh()
+        return
+      }
+      try {
+        await nightTick(gameId)
+      } catch {
+        // Another client may have advanced the script first.
+      }
+      if (active) await refresh()
+    }, delay)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [gameId, state, refresh])
 
   const scenePositions: VillagePositions = useMemo(() => {
     // While the table is seated, network positions are ignored (and would go
@@ -574,10 +819,10 @@ export default function VillagePage() {
           <p className="font-display text-2xl text-white">The village is out of reach</p>
           <p className="mt-3 text-sm text-crimson">{error ?? 'Could not open this village.'}</p>
           <Link
-            to={`/game/${code}`}
+            to={`/rooms/${code}`}
             className="mt-6 inline-flex items-center justify-center rounded-lg bg-gold px-5 py-2.5 text-sm font-medium text-midnight transition hover:brightness-110"
           >
-            Back to the table
+            Back to the lobby
           </Link>
         </div>
       </div>
@@ -593,15 +838,15 @@ export default function VillagePage() {
           </p>
           <p className="mt-3 text-sm text-white/50">
             {webglOk
-              ? 'The 3D village is desktop-first. On this screen the command table keeps every action, ballot, and whisper available.'
-              : 'WebGL is unavailable here. The command table works everywhere, with the full match unchanged.'}
+              ? 'The 3D village is desktop-first. Open the village on a wider screen to take your seat.'
+              : 'WebGL is unavailable here, and the village is the only way to play. Try a desktop browser with hardware acceleration.'}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
-              to={`/game/${code}`}
+              to={`/rooms/${code}`}
               className="inline-flex items-center justify-center rounded-lg bg-gold px-5 py-2.5 text-sm font-medium text-midnight transition hover:brightness-110"
             >
-              Open command table
+              Back to the lobby
             </Link>
             {webglOk && (
               <button
@@ -630,13 +875,25 @@ export default function VillagePage() {
     ended && state.game.winner_faction
       ? (FACTIONS[state.game.winner_faction as Faction]?.label ?? state.game.winner_faction)
       : null
-  const pickableIds = activeAction?.targets ?? null
+  const pickableIds = (() => {
+    if (!activeAction) return null
+    if (activeAction.kind === 'pair' && pairFirst) {
+      const rest = new Set(activeAction.targets)
+      rest.delete(pairFirst)
+      return rest
+    }
+    return activeAction.targets
+  })()
   // Only the wolf's own client ever sees the beast: transforming is gated on
   // the owner's hunt cinematic, so other clients never learn the role.
   const wolfForm = Boolean(myRole && myRole.faction === 'werewolf' && cinematic?.kind === 'hunt')
   const pickedPlayer = picked
     ? state.players.find((player) => player.user_id === picked.userId)
     : null
+  const pickedSecond = picked?.secondId
+    ? state.players.find((player) => player.user_id === picked.secondId)
+    : null
+  const selectedId = picked?.userId ?? pairFirst ?? null
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#050811]">
@@ -650,12 +907,13 @@ export default function VillagePage() {
           cameraSettings={cameraSettings}
           cameraResetAt={cameraResetAt}
           cinematic={cinematic}
+          worldFx={worldFx}
           onCinematicDone={finishCinematic}
           onMove={onMove}
           wolfForm={wolfForm}
           locked={locked}
           pickableIds={pickableIds}
-          selectedId={picked?.userId ?? null}
+          selectedId={selectedId}
           pointing={Boolean(picked)}
           onPick={handlePick}
         />
@@ -688,6 +946,84 @@ export default function VillagePage() {
         </div>
       )}
 
+      {!cinematic && state.game.phase === 'day' && (
+        <div className="pointer-events-none absolute top-24 left-1/2 z-20 -translate-x-1/2">
+          <div className="rounded-full border border-gold/30 bg-black/70 px-4 py-1.5 text-[11px] text-gold/90 backdrop-blur">
+            Day {state.game.day_number} ·{' '}
+            {(state.summary.deaths ?? []).length > 0
+              ? `${(state.summary.deaths ?? []).map((death) => death.username).join(', ')} ${
+                  (state.summary.deaths ?? []).length === 1 ? 'was' : 'were'
+                } found dead`
+              : 'no one perished in the night'}
+          </div>
+        </div>
+      )}
+
+      {!cinematic && state.game.phase === 'night' && state.night.call_total > 0 && (
+        <div
+          data-night-call
+          className="pointer-events-none absolute top-24 left-1/2 z-20 -translate-x-1/2"
+        >
+          <div
+            className={`flex flex-col items-center gap-1.5 rounded-2xl border px-5 py-2 backdrop-blur ${
+              state.night.mine
+                ? 'border-gold/60 bg-gold/[0.14] text-gold'
+                : 'border-white/15 bg-black/70 text-white/65'
+            }`}
+          >
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="text-[9px] tracking-[0.22em] uppercase opacity-70">
+                {state.night.mine ? 'Your call' : 'Night call'}
+              </span>
+              <span className="font-display text-sm">
+                {state.night.call_label ?? 'The night is quiet'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              {state.night.plan.map((call, index) => (
+                <span
+                  key={call.key}
+                  title={call.label}
+                  className={`h-1 w-5 rounded-full ${
+                    index < state.night.step
+                      ? 'bg-gold/45'
+                      : index === state.night.step
+                        ? 'bg-gold'
+                        : 'bg-white/15'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!cinematic &&
+        (state.game.phase === 'night' || state.game.phase === 'hunter') &&
+        Boolean(
+          state.day_summary.executed ||
+            state.day_summary.tied ||
+            (state.day_summary.extra_deaths?.length ?? 0) > 0,
+        ) && (
+          <div
+            className={`pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 ${
+              state.game.phase === 'night' ? 'top-[8.75rem]' : 'top-24'
+            }`}
+          >
+            <div className="rounded-full border border-crimson/30 bg-black/70 px-4 py-1.5 text-[11px] text-crimson/90 backdrop-blur">
+              {state.day_summary.executed
+                ? `${state.day_summary.executed.username} was exiled`
+                : state.day_summary.tied
+                  ? 'The vote was tied'
+                  : 'No clear verdict'}
+              {(state.day_summary.extra_deaths?.length ?? 0) > 0 &&
+                ` · the last shot took ${(state.day_summary.extra_deaths ?? [])
+                  .map((death) => death.username)
+                  .join(', ')}`}
+            </div>
+          </div>
+        )}
+
       {picked && pickedPlayer && (
         <div
           data-village-confirm
@@ -697,12 +1033,16 @@ export default function VillagePage() {
             <p className="text-[10px] tracking-[0.2em] text-white/35 uppercase">
               {PICK_VERBS[picked.kind]}
             </p>
-            <p className="mt-1 font-display text-xl text-white">{pickedPlayer.username}?</p>
+            <p className="mt-1 font-display text-xl text-white">
+              {pickedSecond
+                ? `${pickedPlayer.username} & ${pickedSecond.username}?`
+                : `${pickedPlayer.username}?`}
+            </p>
             {actionError && <p className="mt-2 text-[11px] text-crimson">{actionError}</p>}
             <div className="mt-3 flex justify-center gap-2">
               <button
                 type="button"
-                onClick={() => void runAction(picked.kind, picked.userId)}
+                onClick={() => void runAction(picked.kind, picked.userId, picked.secondId)}
                 disabled={actionBusy}
                 className="rounded-lg bg-gold px-4 py-2 text-xs font-medium text-midnight transition hover:brightness-110 disabled:opacity-50"
               >
@@ -710,12 +1050,23 @@ export default function VillagePage() {
               </button>
               <button
                 type="button"
-                onClick={() => setPicked(null)}
+                onClick={() => {
+                  setPicked(null)
+                  setPairFirst(null)
+                }}
                 className="rounded-lg border border-white/15 px-4 py-2 text-xs text-white/60 transition hover:border-white/35 hover:text-white"
               >
                 Cancel
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {pairFirst && !picked && (
+        <div className="pointer-events-none absolute bottom-44 left-1/2 z-20 -translate-x-1/2">
+          <div className="rounded-full border border-gold/40 bg-black/75 px-4 py-1.5 text-[11px] text-gold/90 backdrop-blur">
+            First soul chosen — click the second lover
           </div>
         </div>
       )}
@@ -747,6 +1098,89 @@ export default function VillagePage() {
         </div>
       )}
 
+      {roleOpen && state && myRole && (
+        <RoleCard
+          role={myRole}
+          confirmed={state.me?.is_confirmed ?? false}
+          inReveal={state.game.phase === 'role_reveal'}
+          confirming={confirming}
+          onConfirm={() => void confirmMyRole()}
+          onClose={() => setRoleOpen(false)}
+          pack={state.pack}
+          practice={state.game.is_practice}
+        />
+      )}
+
+      {chatOpen && state && me && myRole && (
+        <div
+          className="absolute inset-0 z-40 flex justify-center overflow-y-auto bg-black/55 p-4 pt-24 backdrop-blur-sm sm:justify-end sm:p-6"
+          onClick={() => setChatOpen(false)}
+        >
+          <div
+            className="h-fit w-full max-w-sm"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <GameChat
+              gameId={state.game.id}
+              phase={state.game.phase}
+              userId={user?.id ?? ''}
+              meAlive={me.is_alive && !ended}
+              packVisible={state.pack !== null}
+              isWolf={myRole.faction === 'werewolf'}
+              players={state.players}
+            />
+            <button
+              type="button"
+              onClick={() => setChatOpen(false)}
+              className="mt-2 w-full rounded-lg border border-white/15 bg-black/60 px-4 py-2 text-xs text-white/70 backdrop-blur transition hover:border-white/35 hover:text-white"
+            >
+              Close whispers
+            </button>
+          </div>
+        </div>
+      )}
+
+      {reportsOpen && state && (
+        <div
+          className="absolute inset-0 z-40 flex justify-center overflow-y-auto bg-black/55 p-4 pt-24 backdrop-blur-sm sm:justify-end sm:p-6"
+          onClick={() => setReportsOpen(false)}
+        >
+          <section
+            className="h-fit w-full max-w-sm rounded-2xl border border-white/10 bg-charcoal/85 p-5 backdrop-blur"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 className="font-display text-lg text-gold">Whispers &amp; visions</h2>
+            {state.reports.length === 0 ? (
+              <p className="mt-3 text-xs text-white/45">No private readings yet.</p>
+            ) : (
+              <ul className="mt-3 flex flex-col gap-2">
+                {state.reports.slice(0, 8).map((report, index) => (
+                  <li
+                    key={`${report.night}-${report.kind}-${index}`}
+                    className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-white/85">{report.title}</p>
+                      <span className="text-[9px] tracking-[0.2em] text-white/30 uppercase">
+                        Night {report.night}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-white/50">{report.body}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button
+              type="button"
+              onClick={() => setReportsOpen(false)}
+              className="mt-3 w-full rounded-lg border border-white/15 px-4 py-2 text-xs text-white/70 transition hover:border-white/35 hover:text-white"
+            >
+              Back to the village
+            </button>
+          </section>
+        </div>
+      )}
+
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between gap-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="rounded-xl border border-white/10 bg-black/55 px-4 py-3 backdrop-blur">
@@ -770,13 +1204,41 @@ export default function VillagePage() {
             </div>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {state.game.is_practice && (
                 <span className="rounded-full border border-moonlight/40 bg-moonlight/10 px-3 py-1 text-[10px] tracking-[0.15em] text-moonlight uppercase">
                   AI practice
                 </span>
               )}
+              {state.game.is_practice && (
+                <button
+                  type="button"
+                  onClick={() => void leavePractice()}
+                  disabled={leaving}
+                  className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/70 backdrop-blur transition hover:border-white/35 hover:text-white disabled:opacity-50"
+                >
+                  {leaving ? 'Leaving…' : 'Leave practice'}
+                </button>
+              )}
               <VoiceBar roomCode={state.game.room_code} canSpeak={Boolean(state.me?.is_alive)} />
+              {me && myRole && (
+                <button
+                  type="button"
+                  onClick={() => setChatOpen(true)}
+                  className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
+                >
+                  Chat
+                </button>
+              )}
+              {me && state.reports.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setReportsOpen(true)}
+                  className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
+                >
+                  Whispers
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setAppearanceOpen(true)}
@@ -792,12 +1254,6 @@ export default function VillagePage() {
               >
                 Camera
               </button>
-              <Link
-                to={`/game/${state.game.room_code}`}
-                className="pointer-events-auto rounded-lg bg-gold px-4 py-2 text-xs font-medium text-midnight shadow-[0_0_24px_-8px_rgba(216,179,106,0.7)] transition hover:brightness-110"
-              >
-                Open command table
-              </Link>
             </div>
             {cameraOpen && (
               <div className="pointer-events-auto w-64 rounded-xl border border-white/10 bg-black/70 p-4 text-[11px] text-white/65 backdrop-blur">
@@ -898,6 +1354,7 @@ export default function VillagePage() {
                       onClick={() => {
                         setChosenAction(option.kind)
                         setPicked(null)
+                        setPairFirst(null)
                       }}
                       className={`rounded-md border px-2.5 py-1 text-[10px] transition ${
                         active
@@ -936,11 +1393,39 @@ export default function VillagePage() {
             )}
             <div className="max-w-md rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-[11px] leading-relaxed text-white/55 backdrop-blur">
               {locked ? (
-                <p>
-                  <span className="text-white/85">The village is seated.</span> Click a glowing
-                  figure to name your target. The command table still mirrors every call as a
-                  fallback.
-                </p>
+                state.game.phase === 'night' ? (
+                  <p>
+                    {state.night.mine ? (
+                      state.night.my_actions.length > 0 ? (
+                        <>
+                          <span className="text-gold">Your decision is sealed.</span> The night
+                          will resolve once every called role has answered.
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-gold">You are called.</span>{' '}
+                          {state.night.handler === 'pair_lovers'
+                            ? 'Click the first soul, then the second, to bind them as lovers.'
+                            : state.night.handler === 'swap_roles'
+                              ? 'Click the soul whose fate you would take.'
+                              : 'Click a glowing figure to name your target, or abstain.'}
+                        </>
+                      )
+                    ) : (
+                      <>
+                        <span className="text-white/85">
+                          {state.night.call_label ?? 'The night is passing'}
+                        </span>{' '}
+                        — the roles are called one by one. Wait for your turn.
+                      </>
+                    )}
+                  </p>
+                ) : (
+                  <p>
+                    <span className="text-white/85">The village is seated.</span> Click a glowing
+                    figure to name your target.
+                  </p>
+                )
               ) : (
                 <>
                   <p>
@@ -963,8 +1448,10 @@ export default function VillagePage() {
           </div>
 
           {me && myRole && (
-            <div
-              className="w-full max-w-[280px] rounded-xl border bg-black/60 px-4 py-3 backdrop-blur sm:w-auto"
+            <button
+              type="button"
+              onClick={() => setRoleOpen(true)}
+              className="pointer-events-auto w-full max-w-[280px] cursor-pointer rounded-xl border bg-black/60 px-4 py-3 text-left backdrop-blur transition hover:bg-black/70 sm:w-auto"
               style={{ borderColor: `${myFaction?.color ?? '#d8b36a'}55` }}
             >
               <p className="text-[10px] tracking-[0.2em] text-white/35 uppercase">
@@ -977,12 +1464,12 @@ export default function VillagePage() {
                 {myRole.name}
               </p>
               <p className="text-[11px] text-white/45">
-                {myFaction?.label} · only you can see this
+                {myFaction?.label} · click to open the card
               </p>
               {packNames.length > 0 && (
                 <p className="mt-1 text-[11px] text-crimson/80">Pack: {packNames.join(', ')}</p>
               )}
-            </div>
+            </button>
           )}
         </div>
       </div>

@@ -14,11 +14,14 @@ export type PublicRoom = {
   created_at: string
 }
 
+import type { NightRules } from './games'
+
 export type DeckMode = 'auto' | 'custom'
 
 export type RoomSettings = {
   reveal_on_death?: boolean
   allow_abstain?: boolean
+  night_rules?: NightRules
 }
 
 export type Room = {
@@ -131,7 +134,7 @@ export async function updateRoomSettings(input: {
   roomId: string
   deckMode: DeckMode
   customDeck: string[]
-  settings: { revealOnDeath: boolean; allowAbstain: boolean }
+  settings: { revealOnDeath: boolean; allowAbstain: boolean; nightRules?: NightRules }
 }): Promise<void> {
   const { error } = await client().rpc('update_room_settings', {
     p_room: input.roomId,
@@ -140,6 +143,7 @@ export async function updateRoomSettings(input: {
     p_settings: {
       reveal_on_death: input.settings.revealOnDeath,
       allow_abstain: input.settings.allowAbstain,
+      ...(input.settings.nightRules ? { night_rules: input.settings.nightRules } : {}),
     },
   })
   if (error) throw error

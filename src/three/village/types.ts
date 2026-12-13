@@ -42,3 +42,12 @@ export type VillageCinematic = {
   title: string
   subtitle: string
 }
+
+export type WorldFxKind = 'call' | 'soul' | 'judgment' | 'ballot' | 'shift'
+
+export type WorldFxEvent = {
+  key: string
+  kind: WorldFxKind
+  color: string
+  userId: string
+}

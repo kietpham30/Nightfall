@@ -1,11 +1,17 @@
-export type CharacterKind = 'dwarf' | 'knight' | 'wanderer' | 'werewolf'
-export type CharacterChoice = 'dwarf' | 'knight' | 'wanderer'
+export type CharacterKind = 'dwarf' | 'knight' | 'wanderer' | 'elf' | 'sentinel' | 'werewolf'
+export type CharacterChoice = 'dwarf' | 'knight' | 'wanderer' | 'elf' | 'sentinel'
 export type CharacterAction = 'idle' | 'walk' | 'run' | 'sit' | 'sitTalk' | 'point' | 'death'
 
-export const CHARACTER_CHOICES: CharacterChoice[] = ['dwarf', 'knight', 'wanderer']
+export const CHARACTER_CHOICES: CharacterChoice[] = [
+  'dwarf',
+  'knight',
+  'wanderer',
+  'elf',
+  'sentinel',
+]
 
 export function isCharacterChoice(value: unknown): value is CharacterChoice {
-  return value === 'dwarf' || value === 'knight' || value === 'wanderer'
+  return CHARACTER_CHOICES.includes(value as CharacterChoice)
 }
 
 export const CHARACTER_MODELS: Record<
@@ -32,6 +38,20 @@ export const CHARACTER_MODELS: Record<
     height: 1.8,
     nameY: 2.14,
     focusY: 1.25,
+  },
+  elf: {
+    path: '/models/elf.glb',
+    label: 'Elf',
+    height: 1.82,
+    nameY: 2.16,
+    focusY: 1.27,
+  },
+  sentinel: {
+    path: '/models/sentinel.glb',
+    label: 'Sentinel',
+    height: 1.95,
+    nameY: 2.3,
+    focusY: 1.35,
   },
   werewolf: {
     path: '/models/werewolf.glb',
@@ -75,9 +95,8 @@ export function characterLookFor(
   chosen?: CharacterChoice | null,
 ): CharacterLook {
   const hash = hashOf(userId)
-  const roll = hash % 3
-  const kind: CharacterChoice =
-    chosen ?? (roll === 0 ? 'dwarf' : roll === 1 ? 'knight' : 'wanderer')
+  const fallbacks: CharacterChoice[] = ['dwarf', 'knight', 'wanderer', 'elf', 'sentinel']
+  const kind: CharacterChoice = chosen ?? fallbacks[hash % fallbacks.length]
   const hue = ((hash >>> 5) % 12) / 12
   return {
     kind,

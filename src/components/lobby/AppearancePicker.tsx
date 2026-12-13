@@ -16,6 +16,8 @@ const BLURBS: Record<CharacterChoice, string> = {
   dwarf: 'Broad-shouldered, built for the forge.',
   knight: 'Tall and armored, sworn to the watch.',
   wanderer: 'A road-worn drifter in leather.',
+  elf: 'Fleet and quiet, draped in dark hides.',
+  sentinel: 'A faceless guardian in weathered steel.',
 }
 
 function Turntable({ children }: { children: ReactNode }) {

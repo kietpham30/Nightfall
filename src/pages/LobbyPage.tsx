@@ -105,7 +105,7 @@ export function LobbyPage() {
 
   useEffect(() => {
     if (room && room.status !== 'lobby') {
-      navigate(`/game/${room.code}`)
+      navigate(`/village/${room.code}`)
     }
   }, [room, navigate])
 

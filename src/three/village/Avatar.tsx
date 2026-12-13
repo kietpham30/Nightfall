@@ -11,12 +11,14 @@ import {
 import { GltfCharacter, type CharacterAnimState } from './GltfCharacter'
 import { CAMERA_LIMITS, clipCameraBoom, resolvePosition } from './layout'
 import { CINEMATIC_DURATION, RoleCinematicFx } from './RoleCinematicFx'
+import { WorldFx } from './WorldFx'
 import type {
   CameraSettings,
   VillageCinematic,
   VillageEffect,
   VillagePlayer,
   VillagePosition,
+  WorldFxEvent,
 } from './types'
 
 const WALK_SPEED = 4.2
@@ -35,6 +37,8 @@ const SEAT_LIFT: Record<CharacterKind, number> = {
   dwarf: -0.05,
   knight: -0.02,
   wanderer: -0.09,
+  elf: -0.09,
+  sentinel: -0.02,
   werewolf: 0,
 }
 
@@ -58,6 +62,7 @@ type AvatarProps = {
   cameraSettings: CameraSettings
   cameraResetAt: number
   cinematic: VillageCinematic | null
+  worldFx?: WorldFxEvent | null
   onCinematicDone?: () => void
   onMove?: (x: number, z: number, yaw: number) => void
   wolfForm?: boolean
@@ -78,6 +83,7 @@ export function Avatar({
   cameraSettings,
   cameraResetAt,
   cinematic,
+  worldFx = null,
   onCinematicDone,
   onMove,
   wolfForm = false,
@@ -654,6 +660,8 @@ export function Avatar({
       {isLocal && cinematic && (
         <RoleCinematicFx active kind={cinematic.kind} color={cinematic.color} />
       )}
+
+      {worldFx && <WorldFx key={worldFx.key} event={worldFx} />}
 
       <group ref={label}>
         {!(isLocal && cameraSettings.mode === 'first' && player.is_alive) && (

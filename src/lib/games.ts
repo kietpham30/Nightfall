@@ -12,6 +12,8 @@ export type NightActionKind =
   | 'heal'
   | 'poison'
   | 'curse'
+  | 'swap'
+  | 'pair'
   | 'skip'
 
 export type GamePlayerPublic = {
@@ -53,10 +55,30 @@ export type DaySummary = {
   extra_deaths?: { user_id: string; username: string; role_key?: string }[]
 }
 
+export type NightRules = {
+  version?: number
+  order?: string[]
+  first_night_order?: string[]
+  white_wolf_night_mode?: 'every' | 'odd' | 'even'
+  hunter_night_action?: boolean
+  hunter_shot_on_death?: boolean
+  wolf_vote_rule?: 'plurality'
+  wolf_tie_rule?: 'seat' | 'none'
+  protection_blocks?: string[]
+  heal_blocks?: string[]
+  guardian_allow_repeat?: boolean
+  witch_one_potion_per_night?: boolean
+  witch_self_heal?: boolean
+  lovers_die_together?: boolean
+  thief_rule?: 'swap_player' | 'none'
+  action_timeout_seconds?: number
+}
+
 export type GameSettings = {
   deck_mode: 'auto' | 'custom'
   reveal_on_death: boolean
   allow_abstain: boolean
+  night_rules?: NightRules
 }
 
 export type GameReport = {
@@ -95,12 +117,29 @@ export type GameState = {
     used_hunter_shot: boolean
     guardian_last_target: string | null
     is_cursed: boolean
+    lover_id: string | null
   } | null
   pack: GamePackMember[] | null
   night: {
     submitted: number
     required: number
-    my_actions: { action: string; target_user_id: string | null }[]
+    step: number
+    call: string | null
+    call_label: string | null
+    call_index: number
+    call_total: number
+    stage: string | null
+    handler: string | null
+    first_night: boolean
+    timeout: number
+    deadline: string | null
+    mine: boolean
+    plan: { key: string; label: string }[]
+    my_actions: {
+      action: string
+      target_user_id: string | null
+      second_target_user_id?: string | null
+    }[]
   }
   day: {
     submitted: number
@@ -178,6 +217,24 @@ export async function submitNightAction(
     p_action: action,
     p_target: target,
   })
+  if (error) throw error
+}
+
+export async function submitCupidPair(
+  gameId: string,
+  first: string,
+  second: string,
+): Promise<void> {
+  const { error } = await client().rpc('submit_cupid_pair', {
+    p_game: gameId,
+    p_first: first,
+    p_second: second,
+  })
+  if (error) throw error
+}
+
+export async function nightTick(gameId: string): Promise<void> {
+  const { error } = await client().rpc('night_tick', { p_game: gameId })
   if (error) throw error
 }
 

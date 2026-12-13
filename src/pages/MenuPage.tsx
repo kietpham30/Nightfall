@@ -75,7 +75,7 @@ export function MenuPage() {
     setError(null)
     try {
       const { room_code } = await startPractice(practiceSize)
-      navigate(`/game/${room_code}`)
+      navigate(`/village/${room_code}`)
     } catch (err) {
       setError(mapPracticeError(err))
       setStartingPractice(false)

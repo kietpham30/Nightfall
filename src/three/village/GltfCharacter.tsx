@@ -23,6 +23,8 @@ const TINT: Record<CharacterKind, { saturation: number; lightness: number; stren
   dwarf: { saturation: 0.5, lightness: 0.72, strength: 0.42 },
   knight: { saturation: 0.3, lightness: 0.84, strength: 0.28 },
   wanderer: { saturation: 0.35, lightness: 0.82, strength: 0.16 },
+  elf: { saturation: 0.3, lightness: 0.86, strength: 0.1 },
+  sentinel: { saturation: 0.28, lightness: 0.85, strength: 0.22 },
   werewolf: { saturation: 0.35, lightness: 0.78, strength: 0.22 },
 }
 

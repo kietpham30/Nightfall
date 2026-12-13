@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { FriendsPage } from './pages/FriendsPage'
-import { GamePage } from './pages/GamePage'
 import { HistoryPage } from './pages/HistoryPage'
 import { LandingPage } from './pages/LandingPage'
 import { LobbyPage } from './pages/LobbyPage'
@@ -15,6 +14,11 @@ import { TimelinePage } from './pages/TimelinePage'
 import { useAuthStore } from './stores/authStore'
 
 const VillagePage = lazy(() => import('./pages/VillagePage'))
+
+function GameRedirect() {
+  const { code = '' } = useParams()
+  return <Navigate to={`/village/${code}`} replace />
+}
 
 function App() {
   useEffect(() => {
@@ -87,7 +91,7 @@ function App() {
           path="/game/:code"
           element={
             <ProtectedRoute>
-              <GamePage />
+              <GameRedirect />
             </ProtectedRoute>
           }
         />

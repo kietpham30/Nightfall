@@ -13,6 +13,7 @@ import type {
   VillagePhase,
   VillagePlayer,
   VillagePositions,
+  WorldFxEvent,
 } from './types'
 
 type VillageSceneProps = {
@@ -24,6 +25,7 @@ type VillageSceneProps = {
   cameraSettings: CameraSettings
   cameraResetAt: number
   cinematic: VillageCinematic | null
+  worldFx?: WorldFxEvent[]
   onCinematicDone?: () => void
   onMove?: (x: number, z: number, yaw: number) => void
   wolfForm?: boolean
@@ -43,6 +45,7 @@ export function VillageScene({
   cameraSettings,
   cameraResetAt,
   cinematic,
+  worldFx = [],
   onCinematicDone,
   onMove,
   wolfForm = false,
@@ -64,6 +67,12 @@ export function VillageScene({
     }
     return map
   }, [players])
+
+  const fxByUser = useMemo(() => {
+    const map: Record<string, WorldFxEvent | undefined> = {}
+    for (const event of worldFx) map[event.userId] = event
+    return map
+  }, [worldFx])
 
   return (
     <Canvas
@@ -105,6 +114,7 @@ export function VillageScene({
                 cameraSettings={cameraSettings}
                 cameraResetAt={cameraResetAt}
                 cinematic={isSelf ? cinematic : null}
+                worldFx={fxByUser[player.user_id] ?? null}
                 onCinematicDone={isSelf ? onCinematicDone : undefined}
                 onMove={isSelf ? onMove : undefined}
                 wolfForm={isSelf ? wolfForm : false}

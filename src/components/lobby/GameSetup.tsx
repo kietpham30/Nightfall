@@ -1,13 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Button } from '../ui/Button'
-import { defaultRoleDeck } from '../../lib/games'
+import { defaultRoleDeck, type NightRules } from '../../lib/games'
 import { FACTIONS, ROLES, getRole, type Faction } from '../../lib/roles'
 import type { DeckMode, Room } from '../../lib/rooms'
+
+export const NIGHT_DEFAULTS: NightRules = {
+  white_wolf_night_mode: 'every',
+  hunter_night_action: false,
+  hunter_shot_on_death: true,
+  wolf_tie_rule: 'seat',
+  guardian_allow_repeat: false,
+  witch_one_potion_per_night: true,
+  witch_self_heal: true,
+  lovers_die_together: true,
+  thief_rule: 'swap_player',
+  action_timeout_seconds: 0,
+}
 
 export type RoomSetup = {
   deckMode: DeckMode
   customDeck: string[]
-  settings: { revealOnDeath: boolean; allowAbstain: boolean }
+  settings: { revealOnDeath: boolean; allowAbstain: boolean; nightRules: NightRules }
 }
 
 const FACTION_ORDER: Faction[] = ['village', 'werewolf', 'neutral', 'independent']
@@ -66,6 +79,10 @@ export function GameSetup({
   const [counts, setCounts] = useState(() => toCounts(room.custom_deck ?? []))
   const [revealOnDeath, setRevealOnDeath] = useState(room.settings.reveal_on_death ?? true)
   const [allowAbstain, setAllowAbstain] = useState(room.settings.allow_abstain ?? true)
+  const [nightRules, setNightRules] = useState<NightRules>(() => ({
+    ...NIGHT_DEFAULTS,
+    ...(room.settings.night_rules ?? {}),
+  }))
   const [dirty, setDirty] = useState(false)
 
   useEffect(() => {
@@ -80,7 +97,13 @@ export function GameSetup({
     setCounts(toCounts(room.custom_deck ?? []))
     setRevealOnDeath(room.settings.reveal_on_death ?? true)
     setAllowAbstain(room.settings.allow_abstain ?? true)
+    setNightRules({ ...NIGHT_DEFAULTS, ...(room.settings.night_rules ?? {}) })
   }, [savedSignature, dirty, room])
+
+  function setRule<K extends keyof NightRules>(key: K, value: NightRules[K]) {
+    setNightRules((prev) => ({ ...prev, [key]: value }))
+    setDirty(true)
+  }
 
   const autoDeck = defaultRoleDeck(playerCount)
   const customDeck = fromCounts(counts)
@@ -131,6 +154,14 @@ export function GameSetup({
       <ul className="mt-4 flex flex-col gap-1 text-[11px] text-white/45">
         <li>Roles of the dead: {room.settings.reveal_on_death === false ? 'kept secret' : 'revealed'}</li>
         <li>Abstaining in votes: {room.settings.allow_abstain === false ? 'forbidden' : 'allowed'}</li>
+        <li>
+          White Wolf: {room.settings.night_rules?.white_wolf_night_mode === 'odd'
+            ? 'odd nights only'
+            : room.settings.night_rules?.white_wolf_night_mode === 'even'
+              ? 'even nights only'
+              : 'every night'}
+        </li>
+        <li>Hunter nightly turn: {room.settings.night_rules?.hunter_night_action ? 'enabled' : 'off'}</li>
       </ul>
     </section>
   )
@@ -316,6 +347,86 @@ export function GameSetup({
         </label>
       </div>
 
+      <div className="mt-4 flex flex-col gap-2 border-t border-white/8 pt-3">
+        <p className="text-[10px] tracking-[0.18em] text-white/35 uppercase">Night ruleset</p>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1 text-[10px] text-white/45">
+            White Wolf
+            <select
+              value={nightRules.white_wolf_night_mode ?? 'every'}
+              onChange={(e) =>
+                setRule('white_wolf_night_mode', e.target.value as NightRules['white_wolf_night_mode'])
+              }
+              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-white/75"
+            >
+              <option value="every">Every night</option>
+              <option value="odd">Odd nights</option>
+              <option value="even">Even nights</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[10px] text-white/45">
+            Wolf vote tie
+            <select
+              value={nightRules.wolf_tie_rule ?? 'seat'}
+              onChange={(e) => setRule('wolf_tie_rule', e.target.value as NightRules['wolf_tie_rule'])}
+              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-white/75"
+            >
+              <option value="seat">Lowest seat eats</option>
+              <option value="none">No kill on a tie</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[10px] text-white/45">
+            Thief
+            <select
+              value={nightRules.thief_rule ?? 'swap_player'}
+              onChange={(e) => setRule('thief_rule', e.target.value as NightRules['thief_rule'])}
+              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-white/75"
+            >
+              <option value="swap_player">Swap with a player</option>
+              <option value="none">No thief step</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[10px] text-white/45">
+            Action clock (seconds)
+            <input
+              type="number"
+              min={0}
+              max={300}
+              value={nightRules.action_timeout_seconds ?? 0}
+              onChange={(e) => setRule('action_timeout_seconds', Number(e.target.value) || 0)}
+              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-white/75"
+            />
+          </label>
+        </div>
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          {(
+            [
+              ['hunter_night_action', 'Hunter gets a nightly turn'],
+              ['hunter_shot_on_death', 'Hunter fires when they die'],
+              ['guardian_allow_repeat', 'Guardian may ward the same soul twice'],
+              ['witch_one_potion_per_night', 'Witch: one potion per night'],
+              ['witch_self_heal', 'Witch may heal herself'],
+              ['lovers_die_together', 'Lovers die together'],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="flex items-start gap-2 text-[11px] text-white/55">
+              <input
+                type="checkbox"
+                checked={Boolean(nightRules[key])}
+                onChange={(e) => setRule(key, e.target.checked)}
+                className="mt-0.5 accent-gold"
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+        <p className="text-[10px] leading-relaxed text-white/30">
+          Calling order is fixed to the default ruleset: wolves, White Wolf, Seer, Guardian,
+          Witch, Hunter (only when enabled), then other roles. First-night roles never wake
+          again. Resolution is deterministic and never depends on who was called first.
+        </p>
+      </div>
+
       <Button
         variant="ghost"
         className="mt-3 w-full"
@@ -325,7 +436,7 @@ export function GameSetup({
             const ok = await onSave({
               deckMode,
               customDeck: deckMode === 'custom' ? customDeck : [],
-              settings: { revealOnDeath, allowAbstain },
+              settings: { revealOnDeath, allowAbstain, nightRules },
             })
             if (ok) setDirty(false)
           })()
