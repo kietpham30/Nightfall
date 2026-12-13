@@ -123,6 +123,9 @@ export function Avatar({
   const animState = useRef<CharacterAnimState>({ action: 'idle', speed: 0 })
   const modelHidden = useRef(false)
   const sendClock = useRef(0)
+  const lastSentYaw = useRef(0)
+  const wasLocked = useRef(false)
+  const forceSend = useRef(false)
   const firstFrame = useRef(true)
   const target = useRef(new THREE.Vector3(position.x, 0, position.z))
   const targetYaw = useRef(position.yaw)
@@ -152,13 +155,16 @@ export function Avatar({
   const { gl, camera, clock, scene } = useThree()
 
   useEffect(() => {
-    if (!isLocal || !aiming) return
+    if (!isLocal) return
     const element = gl.domElement
-    element.style.cursor = 'crosshair'
+    // First-person and picking are mouse-look modes: the OS cursor would only
+    // fight the crosshair, so it hides over the 3D view and returns over the HUD.
+    const hide = aiming || (cameraSettings.mode === 'first' && player.is_alive)
+    element.style.cursor = hide ? 'none' : ''
     return () => {
       element.style.cursor = ''
     }
-  }, [isLocal, aiming, gl])
+  }, [isLocal, aiming, cameraSettings.mode, gl, player.is_alive])
 
   const character = useMemo(
     () => characterLookFor(player.user_id, player.character),
@@ -219,7 +225,10 @@ export function Avatar({
     const element = gl.domElement
     const rig = cameraRig.current
     const applyLook = (dx: number, dy: number) => {
-      const sensitivity = cameraSettings.sensitivity
+      // First-person look runs a little hotter so the crosshair keeps up with
+      // quick flicks; the slider still scales both modes.
+      const sensitivity =
+        cameraSettings.sensitivity * (cameraSettings.mode === 'first' ? 1.35 : 1)
       rig.yaw -= dx * 0.0042 * sensitivity
       const vertical = cameraSettings.invertY ? -dy : dy
       if (cameraSettings.mode === 'first') {
@@ -236,24 +245,25 @@ export function Avatar({
         )
       }
     }
+    const mouseLook = aiming || (cameraSettings.mode === 'first' && player.is_alive)
     const down = (event: PointerEvent) => {
       if (event.button !== 0) return
-      if (aiming) return
+      if (mouseLook) return
       rig.drag = true
       rig.lastX = event.clientX
       rig.lastY = event.clientY
       element.setPointerCapture?.(event.pointerId)
     }
-    if (aiming) {
+    if (mouseLook) {
       // Seed the mouse-look origin on the next move so stale drag coordinates
-      // never fling the camera on the first frame of aiming.
+      // never fling the camera when look mode starts.
       rig.lastX = Number.NaN
       rig.lastY = Number.NaN
     }
     const move = (event: PointerEvent) => {
-      // While aiming, the camera tracks the mouse without holding a button so
+      // In look mode the camera tracks the mouse without holding a button, so
       // the left click stays free to seal the target under the crosshair.
-      if (aiming) {
+      if (mouseLook) {
         if (event.target !== element) return
         if (!Number.isFinite(rig.lastX)) {
           rig.lastX = event.clientX
@@ -306,6 +316,7 @@ export function Avatar({
     cameraSettings.sensitivity,
     cameraSettings.invertY,
     cameraSettings.mode,
+    player.is_alive,
   ])
 
   useEffect(() => {
@@ -334,6 +345,19 @@ export function Avatar({
     rig.eyeY = model.height * STAND_EYE
     rig.distance = 10.5
   }, [cameraResetAt, isLocal, spawn.yaw, model.height])
+
+  // When a live match begins, sit the player down facing the fire so seated
+  // play always starts in a sensible first-person view.
+  useEffect(() => {
+    if (!isLocal) return
+    if (locked && !wasLocked.current) {
+      const rig = cameraRig.current
+      rig.yaw = spawn.yaw + Math.PI
+      rig.firstPitch = 0.06
+      forceSend.current = true
+    }
+    wasLocked.current = locked
+  }, [locked, isLocal, spawn.yaw])
 
   useEffect(() => {
     if (!isLocal) return
@@ -365,6 +389,9 @@ export function Avatar({
     const node = group.current
     if (!node) return
     const elapsed = state.clock.elapsedTime
+    // Seated play runs first-person; look direction drives the body as well.
+    const lookFirst =
+      cameraSettings.mode === 'first' && player.is_alive && !cine.current.active
     let moving = false
     let running = false
     let crouching = false
@@ -403,7 +430,8 @@ export function Avatar({
         const settle = 1 - Math.pow(0.002, delta)
         node.position.x += (spawn.x - node.position.x) * settle
         node.position.z += (spawn.z - node.position.z) * settle
-        node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 10, delta)
+        const face = lookFirst ? cameraRig.current.yaw + Math.PI : spawn.yaw
+        node.rotation.y = dampAngle(node.rotation.y, face, 10, delta)
       }
 
       const air = jump.current
@@ -514,19 +542,30 @@ export function Avatar({
       }
       if (!take.active) cameraTarget.lookAt(focusPoint)
 
-      if (onMove && !locked) {
+      if (onMove) {
         sendClock.current += delta
-        const interval = moving ? BROADCAST_INTERVAL : 1.2
+        const interval = moving ? BROADCAST_INTERVAL : lookFirst ? 0.5 : 1.2
         if (sendClock.current >= interval) {
           sendClock.current = 0
-          onMove(node.position.x, node.position.z, node.rotation.y)
+          const yaw = node.rotation.y
+          const turned =
+            Math.abs(Math.atan2(Math.sin(yaw - lastSentYaw.current), Math.cos(yaw - lastSentYaw.current))) >
+            0.1
+          // Seated turning is worth sharing so others see where you look, but
+          // idle positions are not rebroadcast during a sealed phase.
+          if (!locked || turned || forceSend.current) {
+            forceSend.current = false
+            lastSentYaw.current = yaw
+            onMove(node.position.x, node.position.z, yaw)
+          }
         }
       }
     } else if (locked) {
       const settle = 1 - Math.pow(0.002, delta)
       node.position.x += (spawn.x - node.position.x) * settle
       node.position.z += (spawn.z - node.position.z) * settle
-      node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 10, delta)
+      // Others turn their seats with them; follow their broadcast heading.
+      node.rotation.y = dampAngle(node.rotation.y, targetYaw.current, 8, delta)
     } else {
       const dx = target.current.x - node.position.x
       const dz = target.current.z - node.position.z
@@ -549,7 +588,10 @@ export function Avatar({
     const nearSeat =
       Math.hypot(node.position.x - spawn.x, node.position.z - spawn.z) < STOOL_RANGE
     const onStool = seated && !wolfForm && (locked || nearSeat)
-    if (onStool) node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 6, delta)
+    if (onStool && !lookFirst) node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 6, delta)
+    if (lookFirst && !moving) {
+      node.rotation.y = dampAngle(node.rotation.y, cameraRig.current.yaw + Math.PI, 10, delta)
+    }
     const lift = onStool ? SEAT_LIFT[kind] : 0
     if (body.current) {
       body.current.position.y += (lift - body.current.position.y) * (1 - Math.exp(-10 * delta))
@@ -602,7 +644,11 @@ export function Avatar({
         sy: Math.round((-projected.y * 0.5 + 0.5) * window.innerHeight),
       }
       if (isLocal) {
-        debug.__villagePos = { x: node.position.x, z: node.position.z }
+        debug.__villagePos = {
+          x: node.position.x,
+          z: node.position.z,
+          yaw: node.rotation.y,
+        }
         debug.__villageCam = {
           yaw: cameraRig.current.yaw,
           pitch: cameraRig.current.pitch,

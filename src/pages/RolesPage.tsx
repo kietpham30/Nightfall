@@ -1,27 +1,56 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ScrollText, X } from 'lucide-react'
+import { Languages, ScrollText, X } from 'lucide-react'
 import { EMBLEMS } from '../components/game/RoleCard'
 import {
+  CATEGORY_LABELS,
   FACTIONS,
   ROLES,
   type Faction,
-  type RoleCategory,
   type RoleDefinition,
 } from '../lib/roles'
+import { CATEGORY_LABELS_VI, ROLES_VI } from '../lib/rolesVi'
+import { setLang, useLang } from '../lib/lang'
 
 const FACTION_ORDER: Faction[] = ['village', 'werewolf', 'neutral', 'independent']
 
-const CATEGORY_LABELS: Record<RoleCategory, string> = {
-  common: 'Common folk',
-  investigation: 'Investigation',
-  protection: 'Protection',
-  killing: 'Killing',
-  support: 'Support',
-  social: 'Social',
-  survival: 'Survival',
-  utility: 'Utility',
-  conversion: 'Conversion',
+const CARD_LEGEND = {
+  en: [
+    {
+      term: 'Allegiance',
+      text: 'The faction you win with — Village, Werewolf, Neutral or Independent.',
+    },
+    {
+      term: 'Calling',
+      text: "The role's craft: investigation, protection, killing, support and more.",
+    },
+    {
+      term: 'Night call',
+      text: 'When the Game Master wakes you. Lower order numbers act first.',
+    },
+    {
+      term: 'In the deck',
+      text: 'Whether the card is dealt at the start. The Mayor is elected, not dealt.',
+    },
+  ],
+  vi: [
+    {
+      term: 'Phe',
+      text: 'Phe bạn giành chiến thắng cùng — Làng, Ma sói, Trung lập hoặc Độc lập.',
+    },
+    {
+      term: 'Sở trường',
+      text: 'Sở trường của vai trò: điều tra, bảo vệ, sát thương, hỗ trợ và hơn thế.',
+    },
+    {
+      term: 'Gọi đêm',
+      text: 'Thời điểm Quản trò gọi bạn. Số thứ tự nhỏ hơn hành động trước.',
+    },
+    {
+      term: 'Trong bộ bài',
+      text: 'Lá bài có được chia khi bắt đầu không. Thị trưởng do bầu, không chia.',
+    },
+  ],
 }
 
 function RoleArt({ role, className }: { role: RoleDefinition; className?: string }) {
@@ -60,10 +89,13 @@ function RoleArt({ role, className }: { role: RoleDefinition; className?: string
 }
 
 export function RolesPage() {
+  const lang = useLang()
+  const vi = lang === 'vi'
   const [faction, setFaction] = useState<Faction | 'all'>('all')
   const [openKey, setOpenKey] = useState<string | null>(null)
 
   const open = openKey ? (ROLES.find((role) => role.key === openKey) ?? null) : null
+  const openVi = open ? ROLES_VI[open.key] : null
   const visible = useMemo(
     () => (faction === 'all' ? ROLES : ROLES.filter((role) => role.faction === faction)),
     [faction],
@@ -94,30 +126,61 @@ export function RolesPage() {
         <Link to="/" className="font-display text-lg tracking-[0.35em] text-gold/90 uppercase">
           Nightfall
         </Link>
-        <Link
-          to="/"
-          className="rounded-lg border border-white/15 bg-white/[0.03] px-4 py-2 text-sm text-white/80 transition hover:border-white/30 hover:bg-white/[0.06]"
-        >
-          Back
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setLang(vi ? 'en' : 'vi')}
+            aria-label={vi ? 'Switch to English' : 'Chuyển sang tiếng Việt'}
+            aria-pressed={vi}
+            className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3 py-2 text-sm text-white/80 transition hover:border-white/30 hover:bg-white/[0.06]"
+          >
+            <Languages aria-hidden className="h-4 w-4" />
+            {vi ? 'English' : 'Tiếng Việt'}
+          </button>
+          <Link
+            to="/"
+            className="rounded-lg border border-white/15 bg-white/[0.03] px-4 py-2 text-sm text-white/80 transition hover:border-white/30 hover:bg-white/[0.06]"
+          >
+            {vi ? 'Quay lại' : 'Back'}
+          </Link>
+        </div>
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 pb-20">
         <div className="pb-8 pt-4 text-center">
           <p className="text-[11px] tracking-[0.3em] text-gold/70 uppercase">
-            The almanac of the village
+            {vi ? 'Sách lược của làng' : 'The almanac of the village'}
           </p>
-          <h1 className="mt-2 font-display text-3xl text-white sm:text-4xl">Role compendium</h1>
+          <h1 className="mt-2 font-display text-3xl text-white sm:text-4xl">
+            {vi ? 'Tổng quan vai trò' : 'Role compendium'}
+          </h1>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-white/50">
-            Every card the Game Master may deal — and the office the village elects. Tap a card to
-            read its secrets.
+            {vi
+              ? 'Mọi lá bài Quản trò có thể chia — và chức vụ mà làng bầu ra. Chạm vào một lá để đọc bí mật của nó.'
+              : 'Every card the Game Master may deal — and the office the village elects. Tap a card to read its secrets.'}
           </p>
           <p className="mt-2 text-[11px] tracking-[0.2em] text-white/30 uppercase">
-            {ROLES.length} cards · 4 allegiances
+            {vi ? `${ROLES.length} lá bài · 4 phe` : `${ROLES.length} cards · 4 allegiances`}
           </p>
         </div>
 
-        <div role="group" aria-label="Filter by faction" className="flex flex-wrap justify-center gap-2">
+        <dl className="mx-auto mb-8 grid w-full max-w-4xl grid-cols-1 gap-2 text-left sm:grid-cols-2 lg:grid-cols-4">
+          {(vi ? CARD_LEGEND.vi : CARD_LEGEND.en).map((entry) => (
+            <div
+              key={entry.term}
+              className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2"
+            >
+              <dt className="text-[9px] tracking-[0.2em] text-gold/70 uppercase">{entry.term}</dt>
+              <dd className="mt-1 text-[11px] leading-snug text-white/55">{entry.text}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div
+          role="group"
+          aria-label={vi ? 'Lọc theo phe' : 'Filter by faction'}
+          className="flex flex-wrap justify-center gap-2"
+        >
           <button
             type="button"
             onClick={() => setFaction('all')}
@@ -128,7 +191,8 @@ export function RolesPage() {
                 : 'border-white/12 text-white/55 hover:border-white/30 hover:text-white/85'
             }`}
           >
-            All roles <span className="text-white/35">· {ROLES.length}</span>
+            {vi ? 'Tất cả vai trò' : 'All roles'}{' '}
+            <span className="text-white/35">· {ROLES.length}</span>
           </button>
           {FACTION_ORDER.map((key) => {
             const meta = FACTIONS[key]
@@ -146,7 +210,8 @@ export function RolesPage() {
                   color: active ? meta.color : undefined,
                 }}
               >
-                {meta.label} <span className="opacity-60">· {counts.get(key) ?? 0}</span>
+                {vi ? meta.labelVi : meta.label}{' '}
+                <span className="opacity-60">· {counts.get(key) ?? 0}</span>
               </button>
             )
           })}
@@ -174,13 +239,15 @@ export function RolesPage() {
                       className="absolute top-2.5 left-2.5 rounded-full border bg-black/45 px-2 py-0.5 text-[8px] tracking-[0.2em] uppercase backdrop-blur"
                       style={{ borderColor: `${meta.color}66`, color: meta.color }}
                     >
-                      {meta.label}
+                      {vi ? meta.labelVi : meta.label}
                     </span>
                   </div>
                   <div className="px-3 py-2.5">
-                    <h2 className="font-display text-sm leading-tight text-white">{role.name}</h2>
+                    <h2 className="font-display text-sm leading-tight text-white">
+                      {vi ? role.nameVi : role.name}
+                    </h2>
                     <p className="mt-0.5 text-[11px]" style={{ color: meta.color }}>
-                      {role.nameVi}
+                      {vi ? role.name : role.nameVi}
                     </p>
                   </div>
                   <span
@@ -203,7 +270,7 @@ export function RolesPage() {
           <article
             role="dialog"
             aria-modal="true"
-            aria-label={`${open.name} details`}
+            aria-label={`${vi ? open.nameVi : open.name} ${vi ? 'chi tiết' : 'details'}`}
             onClick={(event) => event.stopPropagation()}
             className="flex max-h-[calc(100dvh-2rem)] w-[min(26rem,100%)] flex-col overflow-hidden rounded-3xl border bg-[#0a0e17]"
             style={{
@@ -227,61 +294,115 @@ export function RolesPage() {
                   color: FACTIONS[open.faction].color,
                 }}
               >
-                {FACTIONS[open.faction].label}
+                {vi ? FACTIONS[open.faction].labelVi : FACTIONS[open.faction].label}
               </span>
               <button
                 type="button"
                 onClick={() => setOpenKey(null)}
-                aria-label="Close"
+                aria-label={vi ? 'Đóng' : 'Close'}
                 className="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/70 backdrop-blur transition hover:border-white/35 hover:text-white"
               >
                 <X aria-hidden className="h-4 w-4" />
               </button>
               <div className="absolute inset-x-0 bottom-0 p-4 pt-16">
-                <h2 className="font-display text-[1.7rem] leading-tight text-white">{open.name}</h2>
+                <h2 className="font-display text-[1.7rem] leading-tight text-white">
+                  {vi ? open.nameVi : open.name}
+                </h2>
                 <p className="mt-0.5 text-xs" style={{ color: FACTIONS[open.faction].color }}>
-                  {open.nameVi}
+                  {vi ? open.name : open.nameVi}
                 </p>
               </div>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-              <p className="text-xs leading-relaxed text-white/70">{open.description}</p>
+              <p className="text-xs leading-relaxed text-white/70">
+                {vi ? (openVi?.description ?? open.description) : open.description}
+              </p>
 
               <dl className="mt-3 grid grid-cols-2 gap-2">
                 <div className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2">
-                  <dt className="text-[9px] tracking-[0.2em] text-white/35 uppercase">Calling</dt>
+                  <dt className="text-[9px] tracking-[0.2em] text-white/35 uppercase">
+                    {vi ? 'Sở trường' : 'Calling'}
+                  </dt>
                   <dd className="mt-0.5 text-[11px] text-white/80">
-                    {CATEGORY_LABELS[open.category]}
+                    {(vi ? CATEGORY_LABELS_VI : CATEGORY_LABELS)[open.category]}
                   </dd>
+                  <p className="mt-1 text-[9px] leading-snug text-white/40">
+                    {vi ? 'Sở trường và thế mạnh của vai trò.' : 'The role’s craft and strengths.'}
+                  </p>
                 </div>
                 <div className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2">
-                  <dt className="text-[9px] tracking-[0.2em] text-white/35 uppercase">Night call</dt>
+                  <dt className="text-[9px] tracking-[0.2em] text-white/35 uppercase">
+                    {vi ? 'Gọi đêm' : 'Night call'}
+                  </dt>
                   <dd className="mt-0.5 text-[11px] text-white/80">
-                    {open.nightPriority > 0 ? `Order #${open.nightPriority}` : 'Daylight only'}
+                    {open.nightPriority > 0
+                      ? vi
+                        ? `Thứ tự #${open.nightPriority}`
+                        : `Order #${open.nightPriority}`
+                      : vi
+                        ? 'Chỉ ban ngày'
+                        : 'Daylight only'}
                   </dd>
+                  <p className="mt-1 text-[9px] leading-snug text-white/40">
+                    {open.nightPriority > 0
+                      ? vi
+                        ? 'Quản trò gọi bạn trước các vai trò có số cao hơn.'
+                        : 'The GM wakes you before higher-numbered roles.'
+                      : vi
+                        ? 'Chỉ hành động ban ngày, không ban đêm.'
+                        : 'Acts during the day, not at night.'}
+                  </p>
                 </div>
                 <div className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2">
-                  <dt className="text-[9px] tracking-[0.2em] text-white/35 uppercase">In the deck</dt>
+                  <dt className="text-[9px] tracking-[0.2em] text-white/35 uppercase">
+                    {vi ? 'Trong bộ bài' : 'In the deck'}
+                  </dt>
                   <dd className="mt-0.5 text-[11px] text-white/80">
                     {open.deckEligible
                       ? open.unique
-                        ? 'A unique card'
-                        : 'Multiple copies'
-                      : 'Not dealt — elected'}
+                        ? vi
+                          ? 'Lá duy nhất'
+                          : 'A unique card'
+                        : vi
+                          ? 'Nhiều bản sao'
+                          : 'Multiple copies'
+                      : vi
+                        ? 'Không chia — bầu cử'
+                        : 'Not dealt — elected'}
                   </dd>
+                  <p className="mt-1 text-[9px] leading-snug text-white/40">
+                    {open.deckEligible
+                      ? open.unique
+                        ? vi
+                          ? 'Chỉ có một bản duy nhất trong bộ.'
+                          : 'Only one copy exists in the deck.'
+                        : vi
+                          ? 'Được xáo nhiều bản vào bộ.'
+                          : 'Shuffled into the deck in multiple copies.'
+                      : vi
+                        ? 'Thắng bằng bỏ phiếu của làng, không được chia.'
+                        : 'Won by a village vote, never dealt.'}
+                  </p>
                 </div>
                 <div className="rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2">
-                  <dt className="text-[9px] tracking-[0.2em] text-white/35 uppercase">Allegiance</dt>
+                  <dt className="text-[9px] tracking-[0.2em] text-white/35 uppercase">
+                    {vi ? 'Phe' : 'Allegiance'}
+                  </dt>
                   <dd className="mt-0.5 text-[11px]" style={{ color: FACTIONS[open.faction].color }}>
-                    {FACTIONS[open.faction].label}
+                    {vi ? FACTIONS[open.faction].labelVi : FACTIONS[open.faction].label}
                   </dd>
+                  <p className="mt-1 text-[9px] leading-snug text-white/40">
+                    {vi ? 'Phe bạn chiến thắng cùng.' : 'The side you win with.'}
+                  </p>
                 </div>
               </dl>
 
-              <h3 className="mt-3 text-[9px] tracking-[0.22em] text-white/35 uppercase">Abilities</h3>
+              <h3 className="mt-3 text-[9px] tracking-[0.22em] text-white/35 uppercase">
+                {vi ? 'Kỹ năng' : 'Abilities'}
+              </h3>
               <ul className="mt-1.5 flex flex-col gap-1">
-                {open.abilities.map((ability) => (
+                {(vi && openVi ? openVi.abilities : open.abilities).map((ability) => (
                   <li key={ability} className="flex gap-1.5 text-[11px] leading-snug text-white/75">
                     <span aria-hidden style={{ color: FACTIONS[open.faction].color }}>
                       ◆
@@ -291,14 +412,22 @@ export function RolesPage() {
                 ))}
               </ul>
 
-              <h3 className="mt-3 text-[9px] tracking-[0.22em] text-white/35 uppercase">Victory</h3>
-              <p className="mt-1 text-[11px] leading-snug text-white/70">{open.winCondition}</p>
+              <h3 className="mt-3 text-[9px] tracking-[0.22em] text-white/35 uppercase">
+                {vi ? 'Điều kiện thắng' : 'Victory'}
+              </h3>
+              <p className="mt-1 text-[11px] leading-snug text-white/70">
+                {vi ? (openVi?.winCondition ?? open.winCondition) : open.winCondition}
+              </p>
 
               {open.seesPack && (
                 <div className="mt-3 rounded-xl border border-crimson/30 bg-crimson/10 px-3 py-2">
-                  <h3 className="text-[9px] tracking-[0.22em] text-crimson uppercase">Pack sight</h3>
+                  <h3 className="text-[9px] tracking-[0.22em] text-crimson uppercase">
+                    {vi ? 'Thấy bầy sói' : 'Pack sight'}
+                  </h3>
                   <p className="mt-1 text-[11px] text-white/70">
-                    Sees the werewolf roster at night.
+                    {vi
+                      ? 'Nhìn thấy danh sách ma sói vào ban đêm.'
+                      : 'Sees the werewolf roster at night.'}
                   </p>
                 </div>
               )}
@@ -310,7 +439,7 @@ export function RolesPage() {
                 onClick={() => setOpenKey(null)}
                 className="w-full rounded-lg border border-white/15 px-3.5 py-2 text-[11px] text-white/70 transition hover:border-white/35 hover:text-white"
               >
-                Close the compendium
+                {vi ? 'Đóng tổng quan' : 'Close the compendium'}
               </button>
             </footer>
           </article>

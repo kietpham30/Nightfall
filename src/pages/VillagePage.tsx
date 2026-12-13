@@ -177,6 +177,19 @@ export default function VillagePage() {
   const revealShown = useRef<string | null>(null)
   const sendRef = useRef<((x: number, z: number, yaw: number) => void) | null>(null)
 
+  const locked = Boolean(
+    state &&
+      (state.game.phase === 'night' ||
+        state.game.phase === 'day' ||
+        state.game.phase === 'hunter'),
+  )
+  // Seated play is first-person only: the stored third-person preference is
+  // kept for free roam but never used during a live match.
+  const sceneCameraSettings = useMemo<CameraSettings>(
+    () => (locked ? { ...cameraSettings, mode: 'first' } : cameraSettings),
+    [locked, cameraSettings],
+  )
+
   useEffect(() => {
     try {
       localStorage.setItem('nightfall:camera', JSON.stringify(cameraSettings))
@@ -189,6 +202,7 @@ export default function VillagePage() {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (event.key.toLowerCase() !== 'v') return
+      if (locked) return
       const target = event.target as HTMLElement | null
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
       setCameraSettings((settings) => ({
@@ -198,7 +212,7 @@ export default function VillagePage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [locked])
 
   const webglOk = useMemo(() => {
     try {
@@ -596,13 +610,6 @@ export default function VillagePage() {
         (player.user_id === user?.id ? selfKind : undefined),
     }))
   }, [state, characters, profileCharacter, user?.id])
-
-  const locked = Boolean(
-    state &&
-      (state.game.phase === 'night' ||
-        state.game.phase === 'day' ||
-        state.game.phase === 'hunter'),
-  )
 
   const actionOptions = useMemo<UiAction[]>(() => {
     const options: UiAction[] = []
@@ -1016,7 +1023,7 @@ export default function VillagePage() {
           effects={effects}
           meId={user?.id ?? null}
           positions={scenePositions}
-          cameraSettings={cameraSettings}
+          cameraSettings={sceneCameraSettings}
           cameraResetAt={cameraResetAt}
           cinematic={cinematic}
           worldFx={worldFx}
@@ -1470,7 +1477,7 @@ export default function VillagePage() {
                 </div>
                 <label className="mt-3 block">
                   <span className="flex items-center justify-between">
-                    <span>Drag sensitivity</span>
+                    <span>Mouse sensitivity</span>
                     <span className="text-white/40">
                       {cameraSettings.sensitivity.toFixed(1)}×
                     </span>
@@ -1512,9 +1519,9 @@ export default function VillagePage() {
                   Reset view
                 </button>
                 <p className="mt-3 text-[10px] leading-relaxed text-white/30">
-                  Drag to orbit while walking; while picking, move the mouse to aim through the
-                  crosshair and left-click to choose. Scroll zooms in third person. Press V to
-                  swap views. The camera pulls in near walls and buildings.
+                  Seated in a match the view is first-person and follows the mouse — left-click
+                  seals the soul under the crosshair. In free roam, drag to orbit, scroll zooms in
+                  third person, and V swaps views. The camera pulls in near walls and buildings.
                 </p>
               </div>
             )}

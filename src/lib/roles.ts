@@ -28,6 +28,18 @@ export type RoleDefinition = {
   seesPack: boolean
 }
 
+export const CATEGORY_LABELS: Record<RoleCategory, string> = {
+  common: 'Common folk',
+  investigation: 'Investigation',
+  protection: 'Protection',
+  killing: 'Killing',
+  support: 'Support',
+  social: 'Social',
+  survival: 'Survival',
+  utility: 'Utility',
+  conversion: 'Conversion',
+}
+
 export const FACTIONS: Record<Faction, { label: string; labelVi: string; color: string }> = {
   village: { label: 'Village', labelVi: 'Làng', color: '#34d399' },
   werewolf: { label: 'Werewolf', labelVi: 'Ma sói', color: '#e05263' },
