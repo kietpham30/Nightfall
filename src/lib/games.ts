@@ -217,6 +217,14 @@ export async function startGame(roomId: string): Promise<{ game_id: string; room
   return row as { game_id: string; room_code: string }
 }
 
+export async function rematchGame(gameId: string): Promise<{ game_id: string; room_code: string }> {
+  const { data, error } = await client().rpc('rematch_game', { p_game: gameId })
+  if (error) throw error
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row?.game_id || !row?.room_code) throw new Error('rematch_failed')
+  return row as { game_id: string; room_code: string }
+}
+
 export async function getGameState(code: string): Promise<GameState | null> {
   const { data, error } = await client().rpc('get_game_state', {
     p_code: code.trim().toUpperCase(),

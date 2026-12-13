@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { GameChat } from '../components/game/GameChat'
 import { RoleCard } from '../components/game/RoleCard'
 import { AppearancePicker } from '../components/lobby/AppearancePicker'
@@ -14,6 +15,7 @@ import {
   getGameState,
   nightTick,
   readyDayVote,
+  rematchGame,
   submitCupidPair,
   submitDayVote,
   submitHunterShot,
@@ -238,6 +240,9 @@ export default function VillagePage() {
   const [reportsOpen, setReportsOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const [endDismissed, setEndDismissed] = useState(false)
+  const [rematchBusy, setRematchBusy] = useState(false)
+  const [rematchError, setRematchError] = useState<string | null>(null)
   const [nowTs, setNowTs] = useState(() => Date.now())
   const [cameraResetAt, setCameraResetAt] = useState(0)
   const revealShown = useRef<string | null>(null)
@@ -397,16 +402,17 @@ export default function VillagePage() {
   }, [code])
 
   const gameId = state?.game.id
+  const roomId = state?.game.room_id
 
   useEffect(() => {
-    if (!gameId) return
+    if (!roomId) return
     const sb = supabase
     if (!sb) return
     const channel = sb
-      .channel(`village-session:${gameId}`)
+      .channel(`village-room:${roomId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'game_sessions', filter: `id=eq.${gameId}` },
+        { event: '*', schema: 'public', table: 'game_sessions', filter: `room_id=eq.${roomId}` },
         () => void refresh(),
       )
       .subscribe()
@@ -415,7 +421,7 @@ export default function VillagePage() {
       window.clearInterval(timer)
       void sb.removeChannel(channel)
     }
-  }, [gameId, refresh])
+  }, [roomId, refresh])
 
   useEffect(() => {
     if (!state?.me || state.game.phase !== 'role_reveal') return
@@ -423,6 +429,12 @@ export default function VillagePage() {
     revealShown.current = state.game.id
     setRoleOpen(true)
   }, [state])
+
+  // A fresh deal starts with a fresh end-of-match banner.
+  useEffect(() => {
+    setEndDismissed(false)
+    setRematchError(null)
+  }, [gameId])
 
   const practice = state?.game.is_practice ?? false
   const phase = state?.game.phase
@@ -481,6 +493,20 @@ export default function VillagePage() {
     }
     navigate('/menu', { replace: true })
   }, [state, leaving, navigate])
+
+  const handleRematch = useCallback(async () => {
+    if (!state || rematchBusy) return
+    setRematchBusy(true)
+    setRematchError(null)
+    try {
+      await rematchGame(state.game.id)
+      await refresh()
+    } catch (err) {
+      setRematchError(errorMessage(err))
+    } finally {
+      setRematchBusy(false)
+    }
+  }, [state, rematchBusy, refresh])
 
   useEffect(() => {
     if (!state || !gameId) return
@@ -1275,6 +1301,27 @@ export default function VillagePage() {
           : winnerFaction.label
         : state.game.winner_faction
       : null
+  const winnerColor = winnerFaction?.color ?? '#8f96a3'
+  const winnerText =
+    ended && state.game.winner_faction === 'none'
+      ? t('No faction survives', 'Không phe nào sống sót')
+      : winner
+        ? `${winner} ${t('wins the night', 'giành chiến thắng')}`
+        : null
+  const iWon = Boolean(
+    ended &&
+      myRole &&
+      state.game.winner_faction &&
+      myRole.faction === state.game.winner_faction,
+  )
+  const isHost = state.players.some((player) => player.user_id === userId && player.is_host)
+  const rematchErrorText = rematchError
+    ? rematchError.includes('need_more_players')
+      ? t('Not enough players left in the room.', 'Phòng không còn đủ người.')
+      : rematchError.includes('not_host')
+        ? t('Only the host can deal a new round.', 'Chỉ chủ phòng mới chia được ván mới.')
+        : t('Could not start a new round.', 'Không mở được ván mới.')
+    : null
   const pickableIds = (() => {
     if (!activeAction) return null
     if (activeAction.kind === 'pair' && pairFirst) {
@@ -1657,6 +1704,106 @@ export default function VillagePage() {
               'Đã chọn người đầu tiên — nhắm vào người yêu thứ hai và nhấn chuột trái',
             )}
           </div>
+        </div>
+      )}
+
+      {ended && !endDismissed && (
+        <motion.div
+          initial={{ y: -160, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 110, damping: 14 }}
+          className="absolute inset-x-0 top-0 z-30 flex justify-center px-3 pt-3"
+        >
+          <section
+            className="pointer-events-auto w-full max-w-2xl overflow-hidden rounded-2xl border bg-charcoal/95 shadow-[0_18px_60px_rgba(0,0,0,0.55)] backdrop-blur"
+            style={{ borderColor: `${winnerColor}66` }}
+          >
+            <div className="h-1.5 w-full" style={{ backgroundColor: winnerColor }} />
+            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-[10px] tracking-[0.3em] text-white/40 uppercase">
+                  {t('The match is over', 'Ván đấu kết thúc')}
+                </p>
+                <h2 className="mt-1 font-display text-2xl" style={{ color: winnerColor }}>
+                  {winnerText ?? t('The village falls silent', 'Làng chìm vào im lặng')}
+                </h2>
+                <p className="mt-1 text-xs text-white/55">
+                  {state.game.is_practice
+                    ? t('The practice table has settled.', 'Bàn luyện tập đã ngã ngũ.')
+                    : iWon
+                      ? t('Your faction takes the night.', 'Phe của bạn thắng đêm nay.')
+                      : isHost
+                        ? t(
+                            'Deal a fresh round for everyone, or head out for a run.',
+                            'Chia ván mới cho cả bàn, hoặc ra ngoài chạy nhảy.',
+                          )
+                        : t(
+                            'Wait for the host to deal a new round, or head out for a run.',
+                            'Chờ chủ phòng chia ván mới, hoặc ra ngoài chạy nhảy.',
+                          )}
+                </p>
+                {rematchErrorText && (
+                  <p className="mt-1 text-[11px] text-crimson">{rematchErrorText}</p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {state.game.is_practice ? (
+                  <button
+                    type="button"
+                    onClick={() => void leavePractice()}
+                    disabled={leaving}
+                    className="rounded-lg border border-crimson/40 bg-crimson/10 px-4 py-2 text-xs text-crimson transition hover:brightness-110 disabled:opacity-50"
+                  >
+                    {leaving ? t('Leaving…', 'Đang rời…') : t('Leave practice', 'Rời luyện tập')}
+                  </button>
+                ) : isHost ? (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.currentTarget.blur()
+                      void handleRematch()
+                    }}
+                    disabled={rematchBusy}
+                    className="rounded-lg bg-gold px-5 py-2 text-sm font-medium text-midnight transition hover:brightness-110 disabled:opacity-60"
+                  >
+                    {rematchBusy ? t('Dealing…', 'Đang chia bài…') : t('Play again', 'Chơi lại')}
+                  </button>
+                ) : (
+                  <Link
+                    to={`/rooms/${code}`}
+                    className="rounded-lg border border-white/15 px-4 py-2 text-xs text-white/70 transition hover:border-white/35 hover:text-white"
+                  >
+                    {t('Back to the lobby', 'Về phòng chờ')}
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.currentTarget.blur()
+                    setEndDismissed(true)
+                  }}
+                  className="rounded-lg border border-white/15 px-4 py-2 text-xs text-white/70 transition hover:border-white/35 hover:text-white"
+                >
+                  {t('Run around the village', 'Chạy nhảy khắp làng')}
+                </button>
+              </div>
+            </div>
+          </section>
+        </motion.div>
+      )}
+
+      {ended && endDismissed && (
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-3">
+          <button
+            type="button"
+            onClick={() => setEndDismissed(false)}
+            className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/15 bg-black/70 px-4 py-1.5 text-[11px] text-white/70 backdrop-blur transition hover:border-white/35 hover:text-white"
+          >
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: winnerColor }} />
+            {winnerText ?? t('Match ended', 'Ván đã kết thúc')}
+            <span className="text-white/30">·</span>
+            <span className="text-white/45">{t('Result', 'Kết quả')}</span>
+          </button>
         </div>
       )}
 
