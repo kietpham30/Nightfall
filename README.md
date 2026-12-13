@@ -178,6 +178,13 @@ Applied to the remote project on 2026-12-13. To re-apply locally with the Supaba
 
 In-village actions and proximity chat, a Cupid bond cinematic once a server-side link action exists, and mobile 3D tuning are the natural next steps.
 
+## Deploying
+
+- **Vercel:** import the GitHub repo, framework **Vite** (build `npm run build`, output `dist`), and set `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` in Project → Settings → Environment Variables. `vercel.json` already rewrites every unmatched path to `index.html` (BrowserRouter deep links survive a refresh) and caches `/assets/*` for a year and `/models/*` for a week.
+- **Cloudflare Pages:** same build settings; `public/_redirects` (`/* /index.html 200`) is copied into the build and covers the SPA fallback. Pages' free tier does not meter bandwidth, which suits the ~14 MB of GLB models.
+- **Stop committing `dist/`:** it is gitignored but was tracked before the rule existed, so run `git rm -r --cached dist && git commit -m "chore: stop tracking build output"` from a clone; the host builds from source.
+- **Supabase:** set Auth → URL Configuration Site URL to the deployed origin and add it to the redirect allow-list. Re-enable email confirmation with custom SMTP before public play (see below).
+
 ## Supabase Auth notes
 
 - **Dev:** email confirmation is currently disabled for the project (`mailer_autoconfirm = true`) so signups return a session immediately. Re-enable it before production, together with custom SMTP — the built-in mailer is limited to 2 emails/hour and cannot raise its rate limit without SMTP credentials.
