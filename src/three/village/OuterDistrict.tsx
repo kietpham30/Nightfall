@@ -1,49 +1,21 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import type { MapKey } from '../../lib/maps'
 import {
-  ALLEYS,
-  ALLEY_BARRELS,
-  ALLEY_CRATES,
-  ALLEY_FENCES,
-  BACK_FENCES,
-  BUSHES,
-  COTTAGES,
-  DEAD_TREE,
   DIVIDER_FENCE,
-  DIVIDER_FENCES,
-  FARMS,
-  FORGE,
   GATE_ANGLES,
   GATE_PATH,
-  GRAVES,
-  HAYSTACKS,
-  HUTS,
-  LUMBER,
-  MARKET_BARRELS,
-  MARKET_CRATES,
-  OUTER_LANTERNS,
-  POND,
-  POND_BOAT,
-  POND_JETTY,
   RING_LANE,
-  SECRET_PASSAGES,
-  SHRINE,
-  SHRINE_BENCH,
-  SHRINE_BUSHES,
-  STALLS,
-  STONE_CIRCLE,
-  STONES,
-  TREES,
-  WILD_FENCES,
-  WILD_HOUSES,
-  WILD_LAKE,
-  WILD_SHEDS,
-  WILD_WELLS,
+  createDistrict,
   districtPolar,
+  type DistrictLayout,
   type FenceSpec,
+  type ForgeSpec,
   type HutSpec,
+  type PondSpec,
 } from './district'
 import { BOUNDARY_RADIUS, createRandom } from './layout'
+import { KitHouse, KitProp, TombstoneField } from './SceneryModels'
 
 const flat = (color: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, flatShading: true, ...extra })
@@ -70,6 +42,22 @@ const WATER = new THREE.MeshStandardMaterial({
   transparent: true,
   opacity: 0.92,
 })
+const ICE = new THREE.MeshStandardMaterial({
+  color: '#9fc4d4',
+  roughness: 0.34,
+  metalness: 0.08,
+  transparent: true,
+  opacity: 0.94,
+})
+const BLOOD_WATER = new THREE.MeshStandardMaterial({
+  color: '#4a1017',
+  roughness: 0.24,
+  metalness: 0.1,
+  transparent: true,
+  opacity: 0.95,
+})
+const waterFor = (kind: 'water' | 'ice' | 'blood') =>
+  kind === 'ice' ? ICE : kind === 'blood' ? BLOOD_WATER : WATER
 const SOIL = flat('#5a4a34')
 const CROP = flat('#68713d')
 const HAY = flat('#8f7a42')
@@ -245,22 +233,6 @@ function Barrel({ x, z }: { x: number; z: number }) {
   )
 }
 
-function Grave({ x, z, yaw }: { x: number; z: number; yaw: number }) {
-  return (
-    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
-      <mesh position={[0, 0.07, 0]} receiveShadow material={STONE_DARK}>
-        <boxGeometry args={[0.72, 0.14, 0.34]} />
-      </mesh>
-      <mesh position={[0, 0.52, 0]} castShadow material={STONE}>
-        <boxGeometry args={[0.52, 0.82, 0.14]} />
-      </mesh>
-      <mesh position={[0, 0.92, 0]} material={STONE}>
-        <sphereGeometry args={[0.26, 10, 6]} />
-      </mesh>
-    </group>
-  )
-}
-
 function DeadTree({ x, z }: { x: number; z: number }) {
   return (
     <group position={[x, 0, z]}>
@@ -352,35 +324,35 @@ function Bench({ x, z, yaw }: { x: number; z: number; yaw: number }) {
   )
 }
 
-function Pond() {
+function Pond({ pond, waterMaterial }: { pond: PondSpec; waterMaterial: THREE.Material }) {
   const stones = useMemo(
     () =>
       Array.from({ length: 9 }, (_, index) => {
         const angle = (index / 9) * Math.PI * 2 + 0.25
         return {
-          x: POND.x + Math.sin(angle) * (POND.radius + 0.12),
-          z: POND.z + Math.cos(angle) * (POND.radius + 0.12),
+          x: pond.x + Math.sin(angle) * (pond.radius + 0.12),
+          z: pond.z + Math.cos(angle) * (pond.radius + 0.12),
           scale: 0.8 + ((index * 37) % 5) * 0.09,
         }
       }),
-    [],
+    [pond],
   )
   const reeds = useMemo(
     () =>
       Array.from({ length: 6 }, (_, index) => {
         const angle = 0.6 + (index / 6) * Math.PI * 1.3
         return {
-          x: POND.x + Math.sin(angle) * (POND.radius - 0.35),
-          z: POND.z + Math.cos(angle) * (POND.radius - 0.35),
+          x: pond.x + Math.sin(angle) * (pond.radius - 0.35),
+          z: pond.z + Math.cos(angle) * (pond.radius - 0.35),
           height: 0.75 + ((index * 23) % 4) * 0.14,
         }
       }),
-    [],
+    [pond],
   )
   return (
     <group>
-      <mesh position={[POND.x, 0.02, POND.z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={WATER}>
-        <circleGeometry args={[POND.radius, 32]} />
+      <mesh position={[pond.x, 0.02, pond.z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={waterMaterial}>
+        <circleGeometry args={[pond.radius, 32]} />
       </mesh>
       {stones.map((stone, index) => (
         <mesh key={index} position={[stone.x, 0.16, stone.z]} scale={stone.scale} castShadow material={STONE_DARK}>
@@ -392,7 +364,7 @@ function Pond() {
           <cylinderGeometry args={[0.025, 0.035, reed.height, 5]} />
         </mesh>
       ))}
-      <group position={[POND_JETTY.x, 0, POND_JETTY.z]} rotation={[0, POND_JETTY.yaw, 0]}>
+      <group position={[pond.jetty.x, 0, pond.jetty.z]} rotation={[0, pond.jetty.yaw, 0]}>
         {[-0.34, 0, 0.34].map((px) => (
           <mesh key={px} position={[px, 0.18, 0]} receiveShadow castShadow material={WOOD}>
             <boxGeometry args={[0.32, 0.08, 2.0]} />
@@ -404,7 +376,7 @@ function Pond() {
           </mesh>
         ))}
       </group>
-      <group position={[POND_BOAT.x, 0, POND_BOAT.z]} rotation={[0, POND_BOAT.yaw, 0]}>
+      <group position={[pond.boat.x, 0, pond.boat.z]} rotation={[0, pond.boat.yaw, 0]}>
         <mesh position={[0, 0.22, 0]} castShadow material={WOOD}>
           <boxGeometry args={[0.85, 0.34, 2.0]} />
         </mesh>
@@ -419,11 +391,11 @@ function Pond() {
   )
 }
 
-function Forge({ windowMaterial }: { windowMaterial: THREE.Material }) {
+function Forge({ spec, windowMaterial }: { spec: ForgeSpec; windowMaterial: THREE.Material }) {
   return (
     <group>
-      <LeanTo x={FORGE.shed.x} z={FORGE.shed.z} yaw={FORGE.shed.yaw} />
-      <group position={[FORGE.fire.x, 0, FORGE.fire.z]}>
+      <LeanTo x={spec.shed.x} z={spec.shed.z} yaw={spec.shed.yaw} />
+      <group position={[spec.fire.x, 0, spec.fire.z]}>
         <mesh position={[0, 0.35, 0]} castShadow material={STONE_DARK}>
           <boxGeometry args={[1.5, 0.7, 1.1]} />
         </mesh>
@@ -431,7 +403,7 @@ function Forge({ windowMaterial }: { windowMaterial: THREE.Material }) {
           <boxGeometry args={[0.9, 0.32, 0.7]} />
         </mesh>
       </group>
-      <group position={[FORGE.anvil.x, 0, FORGE.anvil.z]}>
+      <group position={[spec.anvil.x, 0, spec.anvil.z]}>
         <mesh position={[0, 0.28, 0]} castShadow material={WOOD}>
           <cylinderGeometry args={[0.22, 0.28, 0.56, 7]} />
         </mesh>
@@ -442,7 +414,7 @@ function Forge({ windowMaterial }: { windowMaterial: THREE.Material }) {
           <coneGeometry args={[0.13, 0.34, 6]} />
         </mesh>
       </group>
-      <group position={[FORGE.cart.x, 0, FORGE.cart.z]} rotation={[0, FORGE.cart.yaw, 0]}>
+      <group position={[spec.cart.x, 0, spec.cart.z]} rotation={[0, spec.cart.yaw, 0]}>
         <mesh position={[0, 0.62, 0]} castShadow material={WOOD}>
           <boxGeometry args={[2.0, 0.12, 1.0]} />
         </mesh>
@@ -457,7 +429,7 @@ function Forge({ windowMaterial }: { windowMaterial: THREE.Material }) {
           </mesh>
         ))}
       </group>
-      {FORGE.barrels.map((barrel, index) => (
+      {spec.barrels.map((barrel, index) => (
         <Barrel key={index} x={barrel.x} z={barrel.z} />
       ))}
     </group>
@@ -689,27 +661,22 @@ function instances(
   return mesh
 }
 
-const WILD_ROAD_END = 152
-const FIELD_ANGLES = [42, 102, 162, 222, 282, 342]
-
-const FIELDS = FIELD_ANGLES.map((angle, index) => ({
-  ...districtPolar(angle, 54 + (index % 2) * 2.4),
-  yaw: angle * DEG,
-  width: 18,
-  depth: 11,
-}))
-
-// Farmland, roads, wildwoods and landmarks filling the ring between the
+// Farmland, roads, wildwoods and landmarks fill the ring between the
 // palisade and the forest edge that closes the map at BOUNDARY_RADIUS.
 function OuterWilds({
+  layout,
   pathMaterial,
   windowMaterial,
 }: {
+  layout: DistrictLayout
   pathMaterial: THREE.Material
   windowMaterial: THREE.Material
 }) {
   const scenery = useMemo(() => {
-    const random = createRandom(913)
+    const random = createRandom(layout.scatter.seed)
+    const fields = layout.fields
+    const lake = layout.lake
+    const stoneCircle = layout.stoneCircle
     const angleDeg = (x: number, z: number) => {
       const deg = (Math.atan2(x, z) * 180) / Math.PI
       return (deg + 360) % 360
@@ -720,7 +687,7 @@ function OuterWilds({
       return GATE_ANGLES.some((gate) => Math.abs(((deg - gate + 540) % 360) - 180) < margin)
     }
     const nearField = (x: number, z: number, margin: number) =>
-      FIELDS.some((field) => {
+      fields.some((field) => {
         const dx = x - field.x
         const dz = z - field.z
         const cos = Math.cos(field.yaw)
@@ -733,13 +700,20 @@ function OuterWilds({
         )
       })
     const nearLandmark = (x: number, z: number, margin: number) =>
-      Math.hypot(x - WILD_LAKE.x, z - WILD_LAKE.z) < WILD_LAKE.radius + margin ||
-      Math.hypot(x - STONE_CIRCLE.x, z - STONE_CIRCLE.z) < STONE_CIRCLE.radius + margin ||
-      FARMS.some((farm) => Math.hypot(x - farm.x, z - farm.z) < 7 + margin) ||
-      WILD_HOUSES.some((house) => Math.hypot(x - house.x, z - house.z) < 4.6 * (house.scale ?? 1) + margin) ||
-      WILD_SHEDS.some((shed) => Math.hypot(x - shed.x, z - shed.z) < 4 + margin) ||
-      WILD_WELLS.some((well) => Math.hypot(x - well.x, z - well.z) < 2.4 + margin) ||
-      HAYSTACKS.some((stack) => Math.hypot(x - stack.x, z - stack.z) < 2 + margin)
+      (lake ? Math.hypot(x - lake.x, z - lake.z) < lake.radius + margin : false) ||
+      (stoneCircle
+        ? Math.hypot(x - stoneCircle.x, z - stoneCircle.z) < stoneCircle.radius + margin
+        : false) ||
+      layout.farms.some((farm) => Math.hypot(x - farm.x, z - farm.z) < 7 + margin) ||
+      layout.wildHouses.some(
+        (house) => Math.hypot(x - house.x, z - house.z) < 4.6 * (house.scale ?? 1) + margin,
+      ) ||
+      layout.wildSheds.some((shed) => Math.hypot(x - shed.x, z - shed.z) < 4 + margin) ||
+      layout.wildWells.some((well) => Math.hypot(x - well.x, z - well.z) < 2.4 + margin) ||
+      layout.haystacks.some((stack) => Math.hypot(x - stack.x, z - stack.z) < 2 + margin) ||
+      layout.kitHouses.some((house) => Math.hypot(x - house.x, z - house.z) < 8 * house.scale + margin) ||
+      layout.kitProps.some((prop) => Math.hypot(x - prop.x, z - prop.z) < 3 + margin) ||
+      layout.tombstones.some((stone) => Math.hypot(x - stone.x, z - stone.z) < 1.5 + margin)
     const scatter = (
       count: number,
       inner: number,
@@ -769,7 +743,7 @@ function OuterWilds({
     }
 
     const broadleaf = scatter(
-      92,
+      layout.scatter.broadleaf,
       42,
       106,
       (x, z) => !nearGate(x, z, 6, 40) && !nearField(x, z, 1.6) && !nearLandmark(x, z, 2),
@@ -777,33 +751,35 @@ function OuterWilds({
       1.8,
     )
     const rocks = scatter(
-      58,
+      layout.scatter.rocks,
       40,
       110,
       (x, z) => !nearGate(x, z, 4, 40) && !nearField(x, z, 1) && !nearLandmark(x, z, 1),
       0.45,
       1.6,
     )
-    const shore: Placement[] = Array.from({ length: 10 }, (_, index) => {
-      const angle = (index / 10) * Math.PI * 2 + 0.3
-      return {
-        x: WILD_LAKE.x + Math.sin(angle) * (WILD_LAKE.radius + 0.5),
-        z: WILD_LAKE.z + Math.cos(angle) * (WILD_LAKE.radius + 0.5),
-        rotY: random() * Math.PI * 2,
-        scale: 0.5 + random() * 0.8,
-        shade: 0.85 + random() * 0.2,
-      }
-    })
+    const shore: Placement[] = lake
+      ? Array.from({ length: 10 }, (_, index) => {
+          const angle = (index / 10) * Math.PI * 2 + 0.3
+          return {
+            x: lake.x + Math.sin(angle) * (lake.radius + 0.5),
+            z: lake.z + Math.cos(angle) * (lake.radius + 0.5),
+            rotY: random() * Math.PI * 2,
+            scale: 0.5 + random() * 0.8,
+            shade: 0.85 + random() * 0.2,
+          }
+        })
+      : []
 
     const hedge: Placement[] = []
-    for (let index = 0; index < 178; index += 1) {
-      const angle = (index / 178) * Math.PI * 2 + (random() - 0.5) * 0.02
+    for (let index = 0; index < layout.scatter.hedge; index += 1) {
+      const angle = (index / layout.scatter.hedge) * Math.PI * 2 + (random() - 0.5) * 0.02
       const deg = ((angle * 180) / Math.PI) % 360
       const blocked = GATE_ANGLES.some(
         (gate) => Math.abs(((deg - gate + 540) % 360) - 180) < 4.2,
       )
       if (blocked) continue
-      const radius = BOUNDARY_RADIUS + 1.1 + (random() - 0.5) * 1.0
+      const radius = BOUNDARY_RADIUS + layout.scatter.hedgeRadius + (random() - 0.5) * 1.0
       hedge.push({
         x: Math.sin(angle) * radius,
         z: Math.cos(angle) * radius,
@@ -815,13 +791,7 @@ function OuterWilds({
     }
 
     const conifers: Placement[] = []
-    const bands = [
-      { inner: 124, outer: 137, count: 170, min: 1.4, max: 2.2, corridor: true },
-      { inner: 139, outer: 154, count: 120, min: 1.9, max: 2.9, corridor: true },
-      { inner: 157, outer: 186, count: 90, min: 2.4, max: 3.6, corridor: false },
-      { inner: 190, outer: 218, count: 70, min: 2.6, max: 4.0, corridor: false },
-    ]
-    for (const band of bands) {
+    for (const band of layout.scatter.coniferBands) {
       for (let index = 0; index < band.count; index += 1) {
         const angle = random() * Math.PI * 2
         const radius = band.inner + random() * (band.outer - band.inner)
@@ -839,7 +809,7 @@ function OuterWilds({
     }
 
     const crops: Placement[] = []
-    for (const field of FIELDS) {
+    for (const field of fields) {
       for (let row = 0; row < 9; row += 1) {
         const localX = -4.8 + row * 1.2
         crops.push({
@@ -888,19 +858,19 @@ function OuterWilds({
       hedge: instances(hedgeGeometry, LEAF_DARK, hedge),
       crops: instances(cropGeometry, CROP, crops),
     }
-  }, [])
+  }, [layout])
 
   return (
     <group>
       {GATE_ANGLES.map((gate) => (
         <group key={`wild-road-${gate}`} rotation={[0, gate * DEG, 0]}>
           <mesh
-            position={[0, 0.01, (GATE_PATH.outer + WILD_ROAD_END) / 2]}
+            position={[0, 0.01, (GATE_PATH.outer + layout.wildRoadEnd) / 2]}
             rotation={[-Math.PI / 2, 0, 0]}
             receiveShadow
             material={pathMaterial}
           >
-            <planeGeometry args={[2.8, WILD_ROAD_END - GATE_PATH.outer]} />
+            <planeGeometry args={[2.8, layout.wildRoadEnd - GATE_PATH.outer]} />
           </mesh>
         </group>
       ))}
@@ -913,7 +883,7 @@ function OuterWilds({
         <ringGeometry args={[60.6, 63.4, 128]} />
       </mesh>
 
-      {FIELDS.map((field, index) => (
+      {layout.fields.map((field, index) => (
         <group
           key={`field-${index}`}
           position={[field.x, 0.008, field.z]}
@@ -925,7 +895,7 @@ function OuterWilds({
         </group>
       ))}
       <primitive object={scenery.crops} />
-      {FARMS.map((farm, index) => (
+      {layout.farms.map((farm, index) => (
         <Cottage
           key={`farm-${index}`}
           x={farm.x}
@@ -934,7 +904,7 @@ function OuterWilds({
           windowMaterial={windowMaterial}
         />
       ))}
-      {WILD_HOUSES.map((house, index) => (
+      {layout.wildHouses.map((house, index) => (
         <Cottage
           key={`wild-house-${index}`}
           x={house.x}
@@ -944,28 +914,36 @@ function OuterWilds({
           windowMaterial={windowMaterial}
         />
       ))}
-      {WILD_FENCES.map((fence, index) => (
+      {layout.wildFences.map((fence, index) => (
         <Fence key={`wild-fence-${index}`} spec={fence} />
       ))}
-      {WILD_SHEDS.map((shed, index) => (
+      {layout.wildSheds.map((shed, index) => (
         <LeanTo key={`wild-shed-${index}`} x={shed.x} z={shed.z} yaw={shed.yaw} />
       ))}
-      {HAYSTACKS.map((stack, index) => (
+      {layout.haystacks.map((stack, index) => (
         <Haystack key={`hay-${index}`} x={stack.x} z={stack.z} scale={stack.scale} />
       ))}
-      {WILD_WELLS.map((well, index) => (
+      {layout.wildWells.map((well, index) => (
         <WildWell key={`wild-well-${index}`} x={well.x} z={well.z} scale={well.scale} />
       ))}
+      {layout.kitHouses.map((house, index) => (
+        <KitHouse key={`kit-house-${index}`} spec={house} />
+      ))}
+      {layout.kitProps.map((prop, index) => (
+        <KitProp key={`kit-prop-${index}`} spec={prop} />
+      ))}
 
-      <mesh
-        position={[WILD_LAKE.x, 0.03, WILD_LAKE.z]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-        material={WATER}
-      >
-        <circleGeometry args={[WILD_LAKE.radius, 40]} />
-      </mesh>
-      {STONES.map((stone, index) => (
+      {layout.lake && (
+        <mesh
+          position={[layout.lake.x, 0.03, layout.lake.z]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          receiveShadow
+          material={waterFor(layout.lake.kind)}
+        >
+          <circleGeometry args={[layout.lake.radius, 40]} />
+        </mesh>
+      )}
+      {layout.stones.map((stone, index) => (
         <mesh
           key={`stone-${index}`}
           position={[stone.x, stone.height / 2 - 0.2, stone.z]}
@@ -988,6 +966,7 @@ function OuterWilds({
     </group>
   )
 }
+
 
 const HILL_GEO = new THREE.SphereGeometry(1, 14, 9)
 const MOUNTAIN_GEO = new THREE.ConeGeometry(1, 1, 6, 1)
@@ -1060,11 +1039,15 @@ export function OuterDistrict({
   pathMaterial,
   bulbMaterial,
   windowMaterial,
+  mapKey,
 }: {
   pathMaterial: THREE.Material
   bulbMaterial: THREE.Material
   windowMaterial: THREE.Material
+  mapKey: MapKey
 }) {
+  const layout = useMemo(() => createDistrict(mapKey), [mapKey])
+
   return (
     <group>
       <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={pathMaterial}>
@@ -1083,25 +1066,25 @@ export function OuterDistrict({
         </group>
       ))}
 
-      {HUTS.map((hut, index) => (
+      {layout.huts.map((hut, index) => (
         <Hut key={`hut-${index}`} spec={hut} windowMaterial={windowMaterial} />
       ))}
-      {BACK_FENCES.map((fence, index) => (
+      {layout.backFences.map((fence, index) => (
         <Fence key={`back-${index}`} spec={fence} />
       ))}
-      {DIVIDER_FENCES.map((fence, index) => (
+      {layout.dividerFences.map((fence, index) => (
         <Fence key={`divider-${index}`} spec={fence} />
       ))}
-      {ALLEY_FENCES.map((fence, index) => (
+      {layout.alleyFences.map((fence, index) => (
         <Fence key={`alley-fence-${index}`} spec={fence} />
       ))}
-      {ALLEY_CRATES.map((crate, index) => (
+      {layout.alleyCrates.map((crate, index) => (
         <Crate key={`alley-crate-${index}`} x={crate.x} z={crate.z} />
       ))}
-      {ALLEY_BARRELS.map((barrel, index) => (
+      {layout.alleyBarrels.map((barrel, index) => (
         <Barrel key={`alley-barrel-${index}`} x={barrel.x} z={barrel.z} />
       ))}
-      {ALLEYS.map((alley, index) => {
+      {layout.alleys.map((alley, index) => {
         const angle = (alley.angle * Math.PI) / 180
         const point = districtPolar(alley.angle, 30.05)
         return (
@@ -1122,7 +1105,7 @@ export function OuterDistrict({
           </group>
         )
       })}
-      {SECRET_PASSAGES.map((passage) => {
+      {layout.secretPassages.map((passage) => {
         const point = districtPolar(passage.gate, DIVIDER_FENCE.radius)
         const angle = (passage.gate * Math.PI) / 180
         return (
@@ -1141,41 +1124,46 @@ export function OuterDistrict({
         )
       })}
 
-      {STALLS.map((stall, index) => (
+      {layout.stalls.map((stall, index) => (
         <Stall key={`stall-${index}`} x={stall.x} z={stall.z} yaw={stall.yaw} cloth={stall.cloth} />
       ))}
-      {MARKET_CRATES.map((crate, index) => (
+      {layout.marketCrates.map((crate, index) => (
         <Crate key={`crate-${index}`} x={crate.x} z={crate.z} />
       ))}
-      {MARKET_BARRELS.map((barrel, index) => (
+      {layout.marketBarrels.map((barrel, index) => (
         <Barrel key={`market-barrel-${index}`} x={barrel.x} z={barrel.z} />
       ))}
 
-      {GRAVES.map((grave, index) => (
-        <Grave key={`grave-${index}`} x={grave.x} z={grave.z} yaw={grave.yaw} />
+      <TombstoneField stones={layout.tombstones} />
+      {layout.deadTrees.map((tree, index) => (
+        <DeadTree key={`dead-tree-${index}`} x={tree.x} z={tree.z} />
       ))}
-      <DeadTree x={DEAD_TREE.x} z={DEAD_TREE.z} />
 
-      <LeanTo x={LUMBER.shed.x} z={LUMBER.shed.z} yaw={LUMBER.shed.yaw} />
-      <LogPile x={LUMBER.logs.x} z={LUMBER.logs.z} />
+      <LeanTo x={layout.lumber.shed.x} z={layout.lumber.shed.z} yaw={layout.lumber.shed.yaw} />
+      <LogPile x={layout.lumber.logs.x} z={layout.lumber.logs.z} />
       <Sawhorse
-        x={LUMBER.sawhorse.x}
-        z={LUMBER.sawhorse.z}
-        yaw={Math.atan2(LUMBER.sawhorse.x, LUMBER.sawhorse.z)}
+        x={layout.lumber.sawhorse.x}
+        z={layout.lumber.sawhorse.z}
+        yaw={Math.atan2(layout.lumber.sawhorse.x, layout.lumber.sawhorse.z)}
       />
 
-      <Shrine x={SHRINE.x} z={SHRINE.z} yaw={SHRINE.yaw} windowMaterial={windowMaterial} />
-      <Bench x={SHRINE_BENCH.x} z={SHRINE_BENCH.z} yaw={SHRINE_BENCH.yaw} />
-      {SHRINE_BUSHES.map((bush, index) => (
+      <Shrine
+        x={layout.shrine.x}
+        z={layout.shrine.z}
+        yaw={layout.shrine.yaw}
+        windowMaterial={windowMaterial}
+      />
+      <Bench x={layout.shrine.bench.x} z={layout.shrine.bench.z} yaw={layout.shrine.bench.yaw} />
+      {layout.shrine.bushes.map((bush, index) => (
         <mesh key={`shrine-bush-${index}`} position={[bush.x, 0.42, bush.z]} castShadow material={LEAF}>
           <dodecahedronGeometry args={[0.55 + index * 0.12, 0]} />
         </mesh>
       ))}
 
-      <Pond />
-      <Forge windowMaterial={windowMaterial} />
+      <Pond pond={layout.pond} waterMaterial={waterFor(layout.pond.kind)} />
+      <Forge spec={layout.forge} windowMaterial={windowMaterial} />
 
-      {OUTER_LANTERNS.map((lantern, index) => (
+      {layout.outeLanterns.map((lantern, index) => (
         <Lantern key={`lantern-${index}`} x={lantern.x} z={lantern.z} bulbMaterial={bulbMaterial} />
       ))}
       {WILD_ROAD_LANTERNS.map((lantern, index) => (
@@ -1187,19 +1175,25 @@ export function OuterDistrict({
           glow={index % 3 === 1}
         />
       ))}
-      {TREES.map((tree, index) => (
+      {layout.trees.map((tree, index) => (
         <Conifer key={`tree-${index}`} x={tree.x} z={tree.z} scale={tree.scale} />
       ))}
-      {COTTAGES.map((cottage, index) => (
-        <Cottage key={`cottage-${index}`} x={cottage.x} z={cottage.z} yaw={cottage.yaw} windowMaterial={windowMaterial} />
+      {layout.cottages.map((cottage, index) => (
+        <Cottage
+          key={`cottage-${index}`}
+          x={cottage.x}
+          z={cottage.z}
+          yaw={cottage.yaw}
+          windowMaterial={windowMaterial}
+        />
       ))}
-      {BUSHES.map((bush, index) => (
+      {layout.bushes.map((bush, index) => (
         <mesh key={`bush-${index}`} position={[bush.x, 0.4, bush.z]} scale={0.9 + (index % 3) * 0.2} castShadow material={LEAF}>
           <dodecahedronGeometry args={[0.6, 0]} />
         </mesh>
       ))}
 
-      <OuterWilds pathMaterial={pathMaterial} windowMaterial={windowMaterial} />
+      <OuterWilds layout={layout} pathMaterial={pathMaterial} windowMaterial={windowMaterial} />
       <Backdrop />
     </group>
   )

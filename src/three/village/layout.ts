@@ -1,4 +1,5 @@
-import { CAMERA_OBSTACLES, DISTRICT_CIRCLES, DISTRICT_OBB } from './district'
+import type { MapKey } from '../../lib/maps'
+import { createDistrict } from './district'
 
 export const BOUNDARY_RADIUS = 120
 export const FIRE_CLEAR = 2.4
@@ -126,7 +127,9 @@ export function clipCameraBoom(
   dirX: number,
   dirZ: number,
   maxDistance: number,
+  mapKey: MapKey = 'moonlit_village',
 ) {
+  const district = createDistrict(mapKey)
   let allowed = maxDistance
   const boundary = BOUNDARY_RADIUS - 0.6
   const outside = originX * originX + originZ * originZ - boundary * boundary
@@ -145,7 +148,7 @@ export function clipCameraBoom(
       radius: building.radius,
     })),
     { x: WELL.x, z: WELL.z, radius: WELL.radius + 0.4 },
-    ...CAMERA_OBSTACLES,
+    ...district.cameraObstacles,
   ]
   for (const circle of circles) {
     const offsetX = originX - circle.x
@@ -165,7 +168,8 @@ export function clipCameraBoom(
   return Math.max(1.6, allowed)
 }
 
-export function resolvePosition(x: number, z: number) {
+export function resolvePosition(x: number, z: number, mapKey: MapKey = 'moonlit_village') {
+  const district = createDistrict(mapKey)
   let nextX = x
   let nextZ = z
 
@@ -194,7 +198,7 @@ export function resolvePosition(x: number, z: number) {
     nextZ = pushed.z
   }
 
-  for (const box of DISTRICT_OBB) {
+  for (const box of district.obb) {
     const pushed = pushOutOfBox(nextX, nextZ, box)
     if (!pushed) continue
     nextX = pushed.x
@@ -207,7 +211,7 @@ export function resolvePosition(x: number, z: number) {
     nextZ = well.z
   }
 
-  for (const circle of DISTRICT_CIRCLES) {
+  for (const circle of district.circles) {
     const pushed = pushOutOfCircle(nextX, nextZ, circle)
     if (!pushed) continue
     nextX = pushed.x

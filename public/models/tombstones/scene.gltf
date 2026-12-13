@@ -1,0 +1,685 @@
+{
+  "accessors": [
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 4613,
+      "max": [
+        -57.1514892578125,
+        92.81883239746094,
+        -60.245548248291016
+      ],
+      "min": [
+        -140.8966064453125,
+        -0.4304814338684082,
+        -132.81536865234375
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 55356,
+      "componentType": 5126,
+      "count": 4613,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 4613,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 4613,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "componentType": 5125,
+      "count": 6810,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 110712,
+      "componentType": 5126,
+      "count": 3037,
+      "max": [
+        111.282470703125,
+        100.26805114746094,
+        -71.11665344238281
+      ],
+      "min": [
+        35.66119384765625,
+        -1.3215994834899902,
+        -131.35276794433594
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 147156,
+      "componentType": 5126,
+      "count": 3037,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 73808,
+      "componentType": 5126,
+      "count": 3037,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 36904,
+      "componentType": 5126,
+      "count": 3037,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 27240,
+      "componentType": 5125,
+      "count": 4476,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 183600,
+      "componentType": 5126,
+      "count": 2029,
+      "max": [
+        221.62158203125,
+        103.92050170898438,
+        35.110836029052734
+      ],
+      "min": [
+        139.014404296875,
+        -1.3215994834899902,
+        -41.58024978637695
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 207948,
+      "componentType": 5126,
+      "count": 2029,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 122400,
+      "componentType": 5126,
+      "count": 2029,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 61200,
+      "componentType": 5126,
+      "count": 2029,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 45144,
+      "componentType": 5125,
+      "count": 2988,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 232296,
+      "componentType": 5126,
+      "count": 6155,
+      "max": [
+        -164.55099487304688,
+        99.86932373046875,
+        41.75267791748047
+      ],
+      "min": [
+        -247.76351928710938,
+        -0.4304814338684082,
+        -36.87314987182617
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 306156,
+      "componentType": 5126,
+      "count": 6155,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 154864,
+      "componentType": 5126,
+      "count": 6155,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 77432,
+      "componentType": 5126,
+      "count": 6155,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 57096,
+      "componentType": 5125,
+      "count": 9372,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 380016,
+      "componentType": 5126,
+      "count": 2915,
+      "max": [
+        45.504852294921875,
+        92.87408447265625,
+        34.8123779296875
+      ],
+      "min": [
+        -44.719085693359375,
+        1.5840826034545898,
+        -33.87619400024414
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 414996,
+      "componentType": 5126,
+      "count": 2915,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 253344,
+      "componentType": 5126,
+      "count": 2915,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 126672,
+      "componentType": 5126,
+      "count": 2915,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 94584,
+      "componentType": 5125,
+      "count": 4368,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 449976,
+      "componentType": 5126,
+      "count": 2793,
+      "max": [
+        -63.8553466796875,
+        105.10865020751953,
+        132.81536865234375
+      ],
+      "min": [
+        -140.889892578125,
+        -7.440169334411621,
+        64.7152099609375
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 483492,
+      "componentType": 5126,
+      "count": 2793,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 299984,
+      "componentType": 5126,
+      "count": 2793,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 149992,
+      "componentType": 5126,
+      "count": 2793,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 112056,
+      "componentType": 5125,
+      "count": 4146,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 517008,
+      "componentType": 5126,
+      "count": 2026,
+      "max": [
+        125.7330322265625,
+        100.71287536621094,
+        128.8833465576172
+      ],
+      "min": [
+        50.11181640625,
+        -1.3215999603271484,
+        68.64723205566406
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 541320,
+      "componentType": 5126,
+      "count": 2026,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 344672,
+      "componentType": 5126,
+      "count": 2026,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 172336,
+      "componentType": 5126,
+      "count": 2026,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 128640,
+      "componentType": 5125,
+      "count": 2988,
+      "type": "SCALAR"
+    }
+  ],
+  "asset": {
+    "generator": "fab-model-conversion",
+    "version": "2.0"
+  },
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 140592,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 188544,
+      "byteOffset": 140592,
+      "byteStride": 8,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 565632,
+      "byteOffset": 329136,
+      "byteStride": 12,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 377088,
+      "byteOffset": 894768,
+      "byteStride": 16,
+      "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 1271856,
+      "uri": "scene.bin"
+    }
+  ],
+  "extensionsUsed": [
+    "KHR_materials_specular"
+  ],
+  "images": [
+    {
+      "uri": "textures/M_Small_TombStone_baseColor.png"
+    },
+    {
+      "uri": "textures/M_Small_TombStone_metallicRoughness.png"
+    },
+    {
+      "uri": "textures/M_Small_TombStone_normal.png"
+    }
+  ],
+  "materials": [
+    {
+      "doubleSided": true,
+      "extensions": {
+        "KHR_materials_specular": {
+          "specularColorFactor": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "specularFactor": 0.6140971096292864
+        }
+      },
+      "name": "M_Small_TombStone",
+      "normalTexture": {
+        "index": 2
+      },
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.7603832697394887,
+          0.7603832697394887,
+          0.7603832697394887,
+          1.0
+        ],
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicFactor": 0.0,
+        "metallicRoughnessTexture": {
+          "index": 1
+        },
+        "roughnessFactor": 0.9127646865209493
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "S_TombStone_07_M_Small_TombStone_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 1,
+            "POSITION": 0,
+            "TANGENT": 2,
+            "TEXCOORD_0": 3
+          },
+          "indices": 4,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "S_TombStone_06_M_Small_TombStone_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 6,
+            "POSITION": 5,
+            "TANGENT": 7,
+            "TEXCOORD_0": 8
+          },
+          "indices": 9,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "S_TombStone_05_M_Small_TombStone_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 11,
+            "POSITION": 10,
+            "TANGENT": 12,
+            "TEXCOORD_0": 13
+          },
+          "indices": 14,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "S_TombStone_04_M_Small_TombStone_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 16,
+            "POSITION": 15,
+            "TANGENT": 17,
+            "TEXCOORD_0": 18
+          },
+          "indices": 19,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "S_TombStone_03_M_Small_TombStone_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 21,
+            "POSITION": 20,
+            "TANGENT": 22,
+            "TEXCOORD_0": 23
+          },
+          "indices": 24,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "S_TombStone_02_M_Small_TombStone_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 26,
+            "POSITION": 25,
+            "TANGENT": 27,
+            "TEXCOORD_0": 28
+          },
+          "indices": 29,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "S_TombStone_01_M_Small_TombStone_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 31,
+            "POSITION": 30,
+            "TANGENT": 32,
+            "TEXCOORD_0": 33
+          },
+          "indices": 34,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "children": [
+        1
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.220446049250313e-16,
+        -1.0,
+        0.0,
+        0.0,
+        1.0,
+        2.220446049250313e-16,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Sketchfab_model"
+    },
+    {
+      "children": [
+        2
+      ],
+      "matrix": [
+        0.009999999776482582,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.009999999776482582,
+        0.0,
+        0.0,
+        -0.009999999776482582,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "S TombStones.fbx"
+    },
+    {
+      "children": [
+        3
+      ],
+      "name": "RootNode"
+    },
+    {
+      "children": [
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16
+      ],
+      "name": "S_Tombstones"
+    },
+    {
+      "children": [
+        5
+      ],
+      "name": "S_TombStone_07"
+    },
+    {
+      "mesh": 0,
+      "name": "S_TombStone_07_M_Small_TombStone_0"
+    },
+    {
+      "children": [
+        7
+      ],
+      "name": "S_TombStone_06"
+    },
+    {
+      "mesh": 1,
+      "name": "S_TombStone_06_M_Small_TombStone_0"
+    },
+    {
+      "children": [
+        9
+      ],
+      "name": "S_TombStone_05"
+    },
+    {
+      "mesh": 2,
+      "name": "S_TombStone_05_M_Small_TombStone_0"
+    },
+    {
+      "children": [
+        11
+      ],
+      "name": "S_TombStone_04"
+    },
+    {
+      "mesh": 3,
+      "name": "S_TombStone_04_M_Small_TombStone_0"
+    },
+    {
+      "children": [
+        13
+      ],
+      "name": "S_TombStone_03"
+    },
+    {
+      "mesh": 4,
+      "name": "S_TombStone_03_M_Small_TombStone_0"
+    },
+    {
+      "children": [
+        15
+      ],
+      "name": "S_TombStone_02"
+    },
+    {
+      "mesh": 5,
+      "name": "S_TombStone_02_M_Small_TombStone_0"
+    },
+    {
+      "children": [
+        17
+      ],
+      "name": "S_TombStone_01"
+    },
+    {
+      "mesh": 6,
+      "name": "S_TombStone_01_M_Small_TombStone_0"
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Sketchfab_Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "source": 0
+    },
+    {
+      "sampler": 0,
+      "source": 1
+    },
+    {
+      "sampler": 0,
+      "source": 2
+    }
+  ]
+}

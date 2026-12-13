@@ -733,6 +733,7 @@ export function VillageEnvironment({
         pathMaterial={terrainMaterials.ring}
         bulbMaterial={bulbMaterial}
         windowMaterial={windowMaterial}
+        mapKey={mapKey}
       />
       <Lanterns bulbMaterial={bulbMaterial} lightA={lanternA} lightB={lanternB} />
       <Stools count={seatCount} />

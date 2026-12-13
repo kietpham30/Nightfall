@@ -11,7 +11,9 @@ import {
 import { GltfCharacter, type CharacterAnimState } from './GltfCharacter'
 import { CAMERA_LIMITS, clipCameraBoom, resolvePosition } from './layout'
 import { CINEMATIC_DURATION, RoleCinematicFx } from './RoleCinematicFx'
+import { GhostBoo } from './SceneryModels'
 import { useLang } from '../../lib/lang'
+import type { MapKey } from '../../lib/maps'
 import { WorldFx } from './WorldFx'
 import type {
   CameraSettings,
@@ -87,6 +89,7 @@ type AvatarProps = {
   showVotes?: boolean
   isMayor?: boolean
   revived?: boolean
+  mapKey?: MapKey
 }
 
 export function Avatar({
@@ -114,6 +117,7 @@ export function Avatar({
   showVotes = false,
   isMayor = false,
   revived = false,
+  mapKey = 'moonlit_village',
 }: AvatarProps) {
   const lang = useLang()
   const aliveNow = player.is_alive || revived
@@ -435,6 +439,7 @@ export function Avatar({
         const next = resolvePosition(
           node.position.x + dx * speed * delta,
           node.position.z + dz * speed * delta,
+          mapKey,
         )
         node.position.set(next.x, 0, next.z)
         node.rotation.y = dampAngle(node.rotation.y, Math.atan2(dx, dz), 12, delta)
@@ -480,6 +485,7 @@ export function Avatar({
         dirX,
         dirZ,
         horizontal,
+        mapKey,
       )
       const shrink = horizontal > 0.001 ? allowed / horizontal : 1
       const distance = rigState.distance * shrink
@@ -705,7 +711,6 @@ export function Avatar({
   })
 
   const alive = aliveNow
-  const ghostColor = '#59616a'
 
   return (
     <group ref={group}>
@@ -728,26 +733,7 @@ export function Avatar({
         )}
 
         <group ref={ghost} visible={false}>
-          <mesh position={[0, 0.62, 0]}>
-            <coneGeometry args={[0.4, 1.15, 9]} />
-            <meshStandardMaterial
-              color={ghostColor}
-              flatShading
-              transparent
-              opacity={0.4}
-              depthWrite={false}
-            />
-          </mesh>
-          <mesh position={[0, 1.32, 0]}>
-            <sphereGeometry args={[0.17, 10, 10]} />
-            <meshStandardMaterial
-              color="#8b949e"
-              flatShading
-              transparent
-              opacity={0.38}
-              depthWrite={false}
-            />
-          </mesh>
+          <GhostBoo scale={0.52} />
         </group>
 
         {!alive && (
