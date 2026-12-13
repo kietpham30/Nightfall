@@ -628,8 +628,12 @@ type Placement = {
   z: number
   rotY: number
   scale: number
+  y?: number
+  sx?: number
+  sz?: number
   squash?: number
   shade?: number
+  tint?: string
 }
 
 function instances(
@@ -647,12 +651,17 @@ function instances(
   placements.forEach((placement, index) => {
     quaternion.setFromAxisAngle(axisY, placement.rotY)
     matrix.compose(
-      position.set(placement.x, 0, placement.z),
+      position.set(placement.x, placement.y ?? 0, placement.z),
       quaternion,
-      scale.set(placement.scale, placement.scale * (placement.squash ?? 1), placement.scale),
+      scale.set(
+        placement.sx ?? placement.scale,
+        placement.scale * (placement.squash ?? 1),
+        placement.sz ?? placement.scale,
+      ),
     )
     mesh.setMatrixAt(index, matrix)
-    color.setScalar(placement.shade ?? 1)
+    if (placement.tint) color.set(placement.tint)
+    else color.setScalar(placement.shade ?? 1)
     mesh.setColorAt(index, color)
   })
   mesh.instanceMatrix.needsUpdate = true
@@ -661,10 +670,541 @@ function instances(
   return mesh
 }
 
+type RoadTheme = {
+  trail: string
+  trailOpacity: number
+  patches: string[]
+  edge: string[]
+  edgeKind: 'stone' | 'snow' | 'mud'
+  cobble: boolean
+  puddle: 'water' | 'ice' | 'blood'
+  rut: string
+  planks: boolean
+  leaves: boolean
+  footprints: boolean
+  tufts: boolean
+}
+
+const ROAD_THEMES: Record<MapKey, RoadTheme> = {
+  moonlit_village: {
+    trail: '#6a604c',
+    trailOpacity: 0.26,
+    patches: ['#4d4637', '#565040', '#3f3a2f', '#5b5241', '#474133'],
+    edge: ['#7a7468', '#666157', '#8a8377', '#5a564d'],
+    edgeKind: 'stone',
+    cobble: true,
+    puddle: 'water',
+    rut: '#332f27',
+    planks: false,
+    leaves: false,
+    footprints: false,
+    tufts: true,
+  },
+  black_forest: {
+    trail: '#4a3f2e',
+    trailOpacity: 0.3,
+    patches: ['#453d2d', '#4d4532', '#3b3528', '#383226', '#4c4330'],
+    edge: ['#5f5b50', '#4b483f', '#6c685c', '#575145'],
+    edgeKind: 'stone',
+    cobble: false,
+    puddle: 'water',
+    rut: '#262219',
+    planks: false,
+    leaves: true,
+    footprints: false,
+    tufts: true,
+  },
+  frozen_hamlet: {
+    trail: '#c3d2db',
+    trailOpacity: 0.55,
+    patches: ['#b0c2cc', '#b9cad3', '#a9bcc7', '#c0cfd7', '#a4b8c4'],
+    edge: ['#c6d5dd', '#b2c5cf', '#d4e0e6', '#a7bac5'],
+    edgeKind: 'snow',
+    cobble: false,
+    puddle: 'ice',
+    rut: '#8ba2af',
+    planks: false,
+    leaves: false,
+    footprints: true,
+    tufts: false,
+  },
+  blood_marsh: {
+    trail: '#4c352c',
+    trailOpacity: 0.48,
+    patches: ['#4a342c', '#523a30', '#402e27', '#574035', '#46332b'],
+    edge: ['#5b4a41', '#463831', '#66524a', '#3f322c'],
+    edgeKind: 'mud',
+    cobble: false,
+    puddle: 'blood',
+    rut: '#2a1713',
+    planks: true,
+    leaves: false,
+    footprints: false,
+    tufts: true,
+  },
+}
+
+const ROAD_TRAIL_MATERIALS = Object.fromEntries(
+  (Object.keys(ROAD_THEMES) as MapKey[]).map((key) => [
+    key,
+    new THREE.MeshStandardMaterial({
+      color: ROAD_THEMES[key].trail,
+      roughness: 1,
+      metalness: 0,
+      transparent: true,
+      opacity: ROAD_THEMES[key].trailOpacity,
+      depthWrite: false,
+    }),
+  ]),
+) as Record<MapKey, THREE.MeshStandardMaterial>
+
+const PUDDLE_MATERIALS: Record<'water' | 'ice' | 'blood', THREE.MeshStandardMaterial> = {
+  water: new THREE.MeshStandardMaterial({
+    color: '#26343c',
+    roughness: 0.22,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.86,
+    depthWrite: false,
+  }),
+  ice: new THREE.MeshStandardMaterial({
+    color: '#b7d3df',
+    roughness: 0.28,
+    metalness: 0.06,
+    emissive: '#6f95a6',
+    emissiveIntensity: 0.16,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  }),
+  blood: new THREE.MeshStandardMaterial({
+    color: '#571518',
+    roughness: 0.2,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  }),
+}
+
+const ROAD_TINT_MATERIAL = new THREE.MeshStandardMaterial({
+  color: '#ffffff',
+  roughness: 0.96,
+  metalness: 0,
+  flatShading: true,
+})
+
+// Old, weathered road dressing: cobbles for the hub, gravel shoulders,
+// cart ruts, puddles, planks and leaf litter vary by ambience.
+function RoadDressing({
+  layout,
+  mapKey,
+  pathMaterial,
+}: {
+  layout: DistrictLayout
+  mapKey: MapKey
+  pathMaterial: THREE.Material
+}) {
+  const scenery = useMemo(() => {
+    const theme = ROAD_THEMES[mapKey]
+    const random = createRandom(layout.scatter.seed ^ 0x51ab)
+    const pick = (list: string[]) => list[Math.floor(random() * list.length)]
+    const spread = (amount: number) => (random() - 0.5) * amount
+    const radialPoint = (gate: number, radius: number, lateral: number) => {
+      const angle = gate * DEG
+      return {
+        x: Math.sin(angle) * radius + Math.cos(angle) * lateral,
+        z: Math.cos(angle) * radius - Math.sin(angle) * lateral,
+      }
+    }
+    const roadEnd = layout.wildRoadEnd - 2.4
+
+    const patches: Placement[] = []
+    const snowy = theme.edgeKind === 'snow'
+    const pushPatch = (x: number, z: number, rotY: number) => {
+      patches.push({
+        x,
+        z,
+        rotY,
+        scale: 1,
+        y: 0.026,
+        sx: (snowy ? 0.6 : 0.7) + random() * (snowy ? 0.9 : 1.2),
+        sz: 0.45 + random() * (snowy ? 0.5 : 0.8),
+        tint: pick(theme.patches),
+      })
+    }
+    for (let index = 0; index < 130; index += 1) {
+      const angle = random() * Math.PI * 2
+      const radius = 26.35 + random() * 2.55
+      pushPatch(Math.sin(angle) * radius, Math.cos(angle) * radius, random() * Math.PI * 2)
+    }
+    for (const gate of GATE_ANGLES) {
+      for (let index = 0; index < 12; index += 1) {
+        const point = radialPoint(gate, 24.1 + random() * 5.1, spread(2.0))
+        pushPatch(point.x, point.z, gate * DEG + spread(0.4))
+      }
+      for (let index = 0; index < 8; index += 1) {
+        const point = radialPoint(gate, 9.5 + random() * 13.8, spread(1.7))
+        pushPatch(point.x, point.z, gate * DEG + spread(0.4))
+      }
+      for (let index = 0; index < 14; index += 1) {
+        const point = radialPoint(gate, 30.5 + random() * (roadEnd - 31), spread(2.1))
+        pushPatch(point.x, point.z, gate * DEG + spread(0.4))
+      }
+    }
+    for (let index = 0; index < 70; index += 1) {
+      const angle = random() * Math.PI * 2
+      const radius = 60.8 + random() * 2.4
+      pushPatch(Math.sin(angle) * radius, Math.cos(angle) * radius, random() * Math.PI * 2)
+    }
+
+    const edges: Placement[] = []
+    const pushEdge = (x: number, z: number) => {
+      const snow = theme.edgeKind === 'snow'
+      const mud = theme.edgeKind === 'mud'
+      edges.push({
+        x,
+        z,
+        rotY: random() * Math.PI * 2,
+        scale: snow ? 0.2 + random() * 0.3 : mud ? 0.14 + random() * 0.22 : 0.09 + random() * 0.14,
+        y: 0.012,
+        squash: snow ? 0.5 : mud ? 0.45 : 1,
+        tint: pick(theme.edge),
+      })
+    }
+    for (let index = 0; index < 150; index += 1) {
+      const angle = (index / 150) * Math.PI * 2
+      const inner = 26.05 + spread(0.12)
+      const outer = 29.1 + spread(0.12)
+      pushEdge(Math.sin(angle) * inner, Math.cos(angle) * inner)
+      pushEdge(Math.sin(angle) * outer, Math.cos(angle) * outer)
+    }
+    for (const gate of GATE_ANGLES) {
+      for (let radius = 24.1; radius < 29.2; radius += 1.1) {
+        for (const lateral of [-1.34, 1.34]) {
+          const point = radialPoint(gate, radius + spread(0.1), lateral + spread(0.1))
+          pushEdge(point.x, point.z)
+        }
+      }
+      for (let radius = 9.4; radius < 23.4; radius += 1.5) {
+        for (const lateral of [-1.32, 1.32]) {
+          const point = radialPoint(gate, radius + spread(0.12), lateral + spread(0.1))
+          pushEdge(point.x, point.z)
+        }
+      }
+      for (let radius = 30.5; radius < roadEnd; radius += 2.1) {
+        for (const lateral of [-1.52, 1.52]) {
+          const point = radialPoint(gate, radius + spread(0.14), lateral + spread(0.12))
+          pushEdge(point.x, point.z)
+        }
+      }
+    }
+
+    const ruts: Placement[] = []
+    const pushRut = (x: number, z: number, rotY: number, length: number) => {
+      ruts.push({
+        x,
+        z,
+        rotY: rotY + spread(0.05),
+        scale: 0.85 + random() * 0.3,
+        y: 0.031,
+        sz: length,
+        tint: theme.rut,
+      })
+    }
+    for (const gate of GATE_ANGLES) {
+      for (const lateral of [-0.56, 0.56]) {
+        for (let radius = 24.6; radius < roadEnd; radius += 2.5) {
+          const point = radialPoint(gate, radius, lateral + spread(0.08))
+          pushRut(point.x, point.z, gate * DEG, 2.2)
+        }
+      }
+    }
+    for (const radius of [27.02, 28.16]) {
+      const count = Math.floor((Math.PI * 2 * radius) / 2.6)
+      for (let index = 0; index < count; index += 1) {
+        const angle = (index / count) * Math.PI * 2
+        pushRut(Math.sin(angle) * radius, Math.cos(angle) * radius, angle + Math.PI / 2, 2.1)
+      }
+    }
+    for (const radius of [61.5, 62.55]) {
+      const count = Math.floor((Math.PI * 2 * radius) / 2.8)
+      for (let index = 0; index < count; index += 1) {
+        const angle = (index / count) * Math.PI * 2
+        pushRut(Math.sin(angle) * radius, Math.cos(angle) * radius, angle + Math.PI / 2, 2.1)
+      }
+    }
+
+    const puddles: Placement[] = []
+    const pushPuddle = (x: number, z: number, rotY: number) => {
+      puddles.push({
+        x,
+        z,
+        rotY,
+        scale: 1,
+        y: 0.036,
+        sx: 0.55 + random() * 1.0,
+        sz: 0.35 + random() * 0.6,
+      })
+    }
+    for (let index = 0; index < 6; index += 1) {
+      const angle = random() * Math.PI * 2
+      const radius = 26.6 + random() * 2.1
+      pushPuddle(Math.sin(angle) * radius, Math.cos(angle) * radius, random() * Math.PI * 2)
+    }
+    for (const gate of GATE_ANGLES) {
+      const near = radialPoint(gate, 24.6 + random() * 4.3, spread(1.2))
+      pushPuddle(near.x, near.z, gate * DEG + spread(0.3))
+      const far = radialPoint(gate, 32 + random() * (roadEnd - 33), spread(1.4))
+      pushPuddle(far.x, far.z, gate * DEG + spread(0.3))
+    }
+
+    const cobbles: Placement[] = []
+    if (theme.cobble) {
+      const tints = ['#6e6a60', '#5d594f', '#7d776a', '#6a6157', '#56524a']
+      for (const radius of [26.95, 27.42, 27.89, 28.36]) {
+        const count = Math.floor((Math.PI * 2 * radius) / 0.46)
+        for (let index = 0; index < count; index += 1) {
+          const angle = (index / count) * Math.PI * 2 + spread(0.02)
+          const r = radius + spread(0.05)
+          cobbles.push({
+            x: Math.sin(angle) * r,
+            z: Math.cos(angle) * r,
+            rotY: angle + spread(0.08),
+            scale: 0.88 + random() * 0.24,
+            tint: tints[Math.floor(random() * tints.length)],
+          })
+        }
+      }
+      for (const gate of GATE_ANGLES) {
+        for (let radius = 24.15; radius < 29.15; radius += 0.45) {
+          for (let lateral = -1.2; lateral < 1.21; lateral += 0.45) {
+            const point = radialPoint(gate, radius + spread(0.04), lateral + spread(0.04))
+            cobbles.push({
+              x: point.x,
+              z: point.z,
+              rotY: gate * DEG + spread(0.09),
+              scale: 0.85 + random() * 0.25,
+              tint: tints[Math.floor(random() * tints.length)],
+            })
+          }
+        }
+      }
+    }
+
+    const planks: Placement[] = []
+    if (theme.planks) {
+      const tints = ['#4b3a2b', '#5a4633', '#3d2f23', '#51402f']
+      for (let index = 0; index < 90; index += 1) {
+        const gate = GATE_ANGLES[Math.floor(random() * GATE_ANGLES.length)]
+        const point = radialPoint(gate, 25 + Math.pow(random(), 0.7) * (roadEnd - 26), spread(2.2))
+        planks.push({
+          x: point.x,
+          z: point.z,
+          rotY: gate * DEG + spread(0.6),
+          scale: 0.8 + random() * 0.5,
+          y: 0.03,
+          tint: tints[Math.floor(random() * tints.length)],
+        })
+      }
+      for (let index = 0; index < 16; index += 1) {
+        const angle = random() * Math.PI * 2
+        const radius = 60.9 + random() * 2.2
+        planks.push({
+          x: Math.sin(angle) * radius,
+          z: Math.cos(angle) * radius,
+          rotY: angle + Math.PI / 2 + spread(0.5),
+          scale: 0.8 + random() * 0.5,
+          y: 0.03,
+          tint: tints[Math.floor(random() * tints.length)],
+        })
+      }
+    }
+
+    const leaves: Placement[] = []
+    if (theme.leaves) {
+      const tints = ['#7d5c30', '#8a6636', '#946c36', '#6b5029', '#80663a']
+      const scatterLeaf = (x: number, z: number, rotY: number) => {
+        leaves.push({
+          x,
+          z,
+          rotY: rotY + spread(1.2),
+          scale: 0.65 + random() * 0.9,
+          y: 0.029,
+          sx: 0.16,
+          sz: 0.22,
+          tint: tints[Math.floor(random() * tints.length)],
+        })
+      }
+      for (let index = 0; index < 60; index += 1) {
+        const angle = random() * Math.PI * 2
+        const radius = 26.3 + random() * 2.7
+        scatterLeaf(Math.sin(angle) * radius, Math.cos(angle) * radius, random() * Math.PI * 2)
+      }
+      for (const gate of GATE_ANGLES) {
+        for (let index = 0; index < 14; index += 1) {
+          const point = radialPoint(gate, 24.5 + random() * (roadEnd - 25), spread(2.4))
+          scatterLeaf(point.x, point.z, gate * DEG + spread(0.4))
+        }
+      }
+    }
+
+    const twigs: Placement[] = []
+    if (theme.leaves) {
+      for (let index = 0; index < 26; index += 1) {
+        const gate = GATE_ANGLES[Math.floor(random() * GATE_ANGLES.length)]
+        const point = radialPoint(gate, 24.8 + random() * (roadEnd - 26), spread(2.2))
+        twigs.push({
+          x: point.x,
+          z: point.z,
+          rotY: random() * Math.PI * 2,
+          scale: 0.8 + random() * 0.5,
+          y: 0.03,
+          tint: index % 3 === 0 ? '#4a3a24' : '#38291a',
+        })
+      }
+    }
+
+    const footprints: Placement[] = []
+    if (theme.footprints) {
+      const tints = ['#839dab', '#90a8b4', '#78929f']
+      for (const gate of GATE_ANGLES) {
+        for (let radius = 25; radius < roadEnd; radius += 1.35) {
+          const side = Math.round((radius - 25) / 1.35) % 2 === 0 ? 0.26 : -0.26
+          const point = radialPoint(gate, radius + spread(0.18), side + spread(0.08))
+          footprints.push({
+            x: point.x,
+            z: point.z,
+            rotY: gate * DEG + spread(0.18),
+            scale: 1,
+            y: 0.029,
+            sx: 0.15,
+            sz: 0.3,
+            tint: tints[Math.floor(random() * tints.length)],
+          })
+        }
+      }
+    }
+
+    const tufts: Placement[] = []
+    if (theme.tufts) {
+      const tints = ['#3f4a2c', '#4a4b2f', '#55482c', '#37422a']
+      const pushTuft = (x: number, z: number) => {
+        tufts.push({
+          x,
+          z,
+          rotY: random() * Math.PI * 2,
+          scale: 0.7 + random() * 0.7,
+          y: 0.02,
+          tint: tints[Math.floor(random() * tints.length)],
+        })
+      }
+      for (let index = 0; index < 70; index += 1) {
+        const angle = random() * Math.PI * 2
+        const radius = 26.0 + random() * 0.35
+        pushTuft(Math.sin(angle) * radius, Math.cos(angle) * radius)
+      }
+      for (const gate of GATE_ANGLES) {
+        for (let radius = 24.5; radius < roadEnd; radius += 3.4) {
+          for (const lateral of [-1.6, 1.6]) {
+            const point = radialPoint(gate, radius + spread(0.4), lateral + spread(0.2))
+            pushTuft(point.x, point.z)
+          }
+        }
+      }
+    }
+
+    const patchGeometry = new THREE.CircleGeometry(1, 7)
+    patchGeometry.rotateX(-Math.PI / 2)
+    const stoneGeometry = new THREE.DodecahedronGeometry(1, 0)
+    stoneGeometry.translate(0, 0.5, 0)
+    const cobbleGeometry = new THREE.BoxGeometry(0.34, 0.06, 0.3)
+    cobbleGeometry.translate(0, 0.03, 0)
+    const rutGeometry = new THREE.BoxGeometry(0.15, 0.018, 1)
+    rutGeometry.translate(0, 0.009, 0)
+    const puddleGeometry = new THREE.CircleGeometry(1, 12)
+    puddleGeometry.rotateX(-Math.PI / 2)
+    const plankGeometry = new THREE.BoxGeometry(1.25, 0.05, 0.3)
+    plankGeometry.translate(0, 0.025, 0)
+    const twigGeometry = new THREE.BoxGeometry(0.06, 0.03, 1)
+    twigGeometry.translate(0, 0.015, 0)
+    const leafGeometry = new THREE.CircleGeometry(1, 5)
+    leafGeometry.rotateX(-Math.PI / 2)
+    const tuftGeometry = new THREE.ConeGeometry(0.14, 0.42, 4)
+    tuftGeometry.translate(0, 0.21, 0)
+
+    return {
+      patches: instances(patchGeometry, ROAD_TINT_MATERIAL, patches),
+      edges: instances(stoneGeometry, ROAD_TINT_MATERIAL, edges),
+      ruts: instances(rutGeometry, ROAD_TINT_MATERIAL, ruts),
+      puddles: instances(puddleGeometry, PUDDLE_MATERIALS[theme.puddle], puddles),
+      cobbles: theme.cobble ? instances(cobbleGeometry, ROAD_TINT_MATERIAL, cobbles) : null,
+      planks: theme.planks ? instances(plankGeometry, ROAD_TINT_MATERIAL, planks) : null,
+      leaves: theme.leaves ? instances(leafGeometry, ROAD_TINT_MATERIAL, leaves) : null,
+      twigs: theme.leaves ? instances(twigGeometry, ROAD_TINT_MATERIAL, twigs) : null,
+      footprints: theme.footprints
+        ? instances(leafGeometry, ROAD_TINT_MATERIAL, footprints)
+        : null,
+      tufts: theme.tufts ? instances(tuftGeometry, ROAD_TINT_MATERIAL, tufts) : null,
+    }
+  }, [layout, mapKey])
+
+  const trail = ROAD_TRAIL_MATERIALS[mapKey]
+
+  return (
+    <group>
+      <mesh position={[0, 0.0135, 0]} rotation={[-Math.PI / 2, 0, 0]} material={trail}>
+        <ringGeometry args={[RING_LANE.inner, RING_LANE.outer, 96]} />
+      </mesh>
+      <mesh position={[0, 0.0175, 0]} rotation={[-Math.PI / 2, 0, 0]} material={trail}>
+        <ringGeometry args={[60.6, 63.4, 128]} />
+      </mesh>
+      {GATE_ANGLES.map((gate) => (
+        <group key={`spoke-${gate}`} rotation={[0, gate * DEG, 0]}>
+          <mesh
+            position={[0, 0.006, 16.3]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            receiveShadow
+            material={pathMaterial}
+          >
+            <planeGeometry args={[2.5, 15.2]} />
+          </mesh>
+          <mesh position={[0, 0.0085, 16.3]} rotation={[-Math.PI / 2, 0, 0]} material={trail}>
+            <planeGeometry args={[2.5, 15.2]} />
+          </mesh>
+          <mesh
+            position={[0, 0.017, (GATE_PATH.inner + GATE_PATH.outer) / 2]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            material={trail}
+          >
+            <planeGeometry args={[GATE_PATH.width, GATE_PATH.outer - GATE_PATH.inner]} />
+          </mesh>
+          <mesh
+            position={[0, 0.0115, (GATE_PATH.outer + layout.wildRoadEnd) / 2]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            material={trail}
+          >
+            <planeGeometry args={[2.8, layout.wildRoadEnd - GATE_PATH.outer]} />
+          </mesh>
+        </group>
+      ))}
+      <primitive object={scenery.patches} />
+      {scenery.cobbles && <primitive object={scenery.cobbles} />}
+      <primitive object={scenery.edges} />
+      <primitive object={scenery.ruts} />
+      <primitive object={scenery.puddles} />
+      {scenery.planks && <primitive object={scenery.planks} />}
+      {scenery.leaves && <primitive object={scenery.leaves} />}
+      {scenery.twigs && <primitive object={scenery.twigs} />}
+      {scenery.footprints && <primitive object={scenery.footprints} />}
+      {scenery.tufts && <primitive object={scenery.tufts} />}
+    </group>
+  )
+}
+
 // Farmland, roads, wildwoods and landmarks fill the ring between the
 // palisade and the forest edge that closes the map at BOUNDARY_RADIUS.
-function OuterWilds({
-  layout,
+function OuterWilds({  layout,
   pathMaterial,
   windowMaterial,
 }: {
@@ -1065,6 +1605,8 @@ export function OuterDistrict({
           </mesh>
         </group>
       ))}
+
+      <RoadDressing layout={layout} mapKey={mapKey} pathMaterial={pathMaterial} />
 
       {layout.huts.map((hut, index) => (
         <Hut key={`hut-${index}`} spec={hut} windowMaterial={windowMaterial} />
