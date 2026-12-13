@@ -76,6 +76,11 @@ export function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"
         />
+        <div className="-mt-2 text-right">
+          <Link to="/forgot-password" className="text-xs text-moonlight/70 transition hover:text-gold">
+            {t('Forgot password?', 'Quên mật khẩu?')}
+          </Link>
+        </div>
 
         {error && (
           <p role="alert" className="rounded-lg border border-crimson/40 bg-crimson/10 px-3 py-2 text-xs text-crimson">
