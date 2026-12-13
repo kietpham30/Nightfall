@@ -194,6 +194,28 @@ export const BUSHES = [12, 72, 132, 192, 252, 312].map((angle, index) =>
   districtPolar(angle + (index % 2) * 4, 33.9 + (index % 3) * 0.6),
 )
 
+// --- The wilds beyond the palisade (playable ring out to ~96m) -------------
+
+export const FARMS = [
+  { ...districtPolar(46, 47), yaw: 46 * DEG + Math.PI },
+  { ...districtPolar(106, 50), yaw: 106 * DEG + Math.PI },
+  { ...districtPolar(226, 48), yaw: 226 * DEG + Math.PI },
+]
+
+export const WILD_LAKE = { ...districtPolar(318, 68), radius: 13.5 }
+
+export const STONE_CIRCLE = { ...districtPolar(150, 78), radius: 6.6 }
+export const STONES = Array.from({ length: 7 }, (_, index) => {
+  const angle = (index / 7) * Math.PI * 2
+  return {
+    x: STONE_CIRCLE.x + Math.sin(angle) * STONE_CIRCLE.radius,
+    z: STONE_CIRCLE.z + Math.cos(angle) * STONE_CIRCLE.radius,
+    height: 3.6 + ((index * 37) % 5) * 0.32,
+    tilt: ((index % 3) - 1) * 0.07,
+    yaw: angle * 2.1,
+  }
+})
+
 export const DISTRICT_OBB: DistrictObb[] = [
   ...PALISADE_WALLS,
   ...HUTS.map((hut) => ({ x: hut.x, z: hut.z, yaw: hut.yaw, halfX: 2.55, halfZ: 2.05 })),
@@ -220,6 +242,20 @@ export const DISTRICT_OBB: DistrictObb[] = [
   })),
   { x: LUMBER.shed.x, z: LUMBER.shed.z, yaw: LUMBER.shed.yaw, halfX: 2.15, halfZ: 1.45 },
   { x: FORGE.shed.x, z: FORGE.shed.z, yaw: FORGE.shed.yaw, halfX: 2.15, halfZ: 1.45 },
+  ...COTTAGES.map((cottage) => ({
+    x: cottage.x,
+    z: cottage.z,
+    yaw: cottage.yaw,
+    halfX: 1.75,
+    halfZ: 1.45,
+  })),
+  ...FARMS.map((farm) => ({
+    x: farm.x,
+    z: farm.z,
+    yaw: farm.yaw,
+    halfX: 1.75,
+    halfZ: 1.45,
+  })),
 ]
 
 export const DISTRICT_CIRCLES: DistrictCircle[] = [
@@ -239,6 +275,9 @@ export const DISTRICT_CIRCLES: DistrictCircle[] = [
   { x: FORGE.anvil.x, z: FORGE.anvil.z, radius: 0.55 },
   { x: FORGE.cart.x, z: FORGE.cart.z, radius: 1.05 },
   ...FORGE.barrels.map((barrel) => ({ x: barrel.x, z: barrel.z, radius: 0.4 })),
+  ...TREES.map((tree) => ({ x: tree.x, z: tree.z, radius: 0.45 })),
+  { x: WILD_LAKE.x, z: WILD_LAKE.z, radius: WILD_LAKE.radius + 0.5 },
+  ...STONES.map((stone) => ({ x: stone.x, z: stone.z, radius: 0.8 })),
 ]
 
 export const CAMERA_OBSTACLES: DistrictCircle[] = [
@@ -251,4 +290,7 @@ export const CAMERA_OBSTACLES: DistrictCircle[] = [
   { x: FORGE.fire.x, z: FORGE.fire.z, radius: 1.5 },
   { x: FORGE.cart.x, z: FORGE.cart.z, radius: 1.4 },
   { x: SHRINE.x, z: SHRINE.z, radius: 1.3 },
+  ...COTTAGES.map((cottage) => ({ x: cottage.x, z: cottage.z, radius: 2.4 })),
+  ...FARMS.map((farm) => ({ x: farm.x, z: farm.z, radius: 2.4 })),
+  { x: WILD_LAKE.x, z: WILD_LAKE.z, radius: WILD_LAKE.radius + 1.2 },
 ]

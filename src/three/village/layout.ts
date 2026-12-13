@@ -1,6 +1,6 @@
 import { CAMERA_OBSTACLES, DISTRICT_CIRCLES, DISTRICT_OBB } from './district'
 
-export const BOUNDARY_RADIUS = 33.4
+export const BOUNDARY_RADIUS = 96
 export const FIRE_CLEAR = 2.4
 export const SEAT_RADIUS = 3.5
 

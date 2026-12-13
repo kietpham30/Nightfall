@@ -11,6 +11,7 @@ import {
   DEAD_TREE,
   DIVIDER_FENCE,
   DIVIDER_FENCES,
+  FARMS,
   FORGE,
   GATE_ANGLES,
   GATE_PATH,
@@ -29,11 +30,15 @@ import {
   SHRINE_BENCH,
   SHRINE_BUSHES,
   STALLS,
+  STONE_CIRCLE,
+  STONES,
   TREES,
+  WILD_LAKE,
   districtPolar,
   type FenceSpec,
   type HutSpec,
 } from './district'
+import { BOUNDARY_RADIUS, createRandom } from './layout'
 
 const flat = (color: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, flatShading: true, ...extra })
@@ -60,6 +65,14 @@ const WATER = new THREE.MeshStandardMaterial({
   transparent: true,
   opacity: 0.92,
 })
+const SOIL = flat('#5a4a34')
+const CROP = flat('#68713d')
+const HILL = flat('#2b382a')
+const MOUNTAIN = flat('#434d5d')
+const MOUNTAIN_FAR = flat('#4f5a6b')
+
+const DEG = Math.PI / 180
+
 
 const HUT = { w: 4.4, d: 3.4, h: 2.25, rise: 1.35 }
 const ROOF_SLOPE = Math.atan2(HUT.rise, HUT.d / 2 + 0.35)
@@ -503,6 +516,385 @@ function Cottage({ x, z, yaw, windowMaterial }: { x: number; z: number; yaw: num
   )
 }
 
+type Placement = {
+  x: number
+  z: number
+  rotY: number
+  scale: number
+  squash?: number
+  shade?: number
+}
+
+function instances(
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  placements: Placement[],
+) {
+  const mesh = new THREE.InstancedMesh(geometry, material, placements.length)
+  const matrix = new THREE.Matrix4()
+  const quaternion = new THREE.Quaternion()
+  const position = new THREE.Vector3()
+  const scale = new THREE.Vector3()
+  const axisY = new THREE.Vector3(0, 1, 0)
+  const color = new THREE.Color()
+  placements.forEach((placement, index) => {
+    quaternion.setFromAxisAngle(axisY, placement.rotY)
+    matrix.compose(
+      position.set(placement.x, 0, placement.z),
+      quaternion,
+      scale.set(placement.scale, placement.scale * (placement.squash ?? 1), placement.scale),
+    )
+    mesh.setMatrixAt(index, matrix)
+    color.setScalar(placement.shade ?? 1)
+    mesh.setColorAt(index, color)
+  })
+  mesh.instanceMatrix.needsUpdate = true
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  mesh.frustumCulled = false
+  return mesh
+}
+
+const WILD_ROAD_END = 132
+const FIELD_ANGLES = [42, 102, 162, 222, 282, 342]
+
+const FIELDS = FIELD_ANGLES.map((angle, index) => ({
+  ...districtPolar(angle, 54 + (index % 2) * 2.4),
+  yaw: angle * DEG,
+  width: 18,
+  depth: 11,
+}))
+
+// Farmland, roads, wildwoods and landmarks filling the ring between the
+// palisade and the forest edge that closes the map at BOUNDARY_RADIUS.
+function OuterWilds({
+  pathMaterial,
+  windowMaterial,
+}: {
+  pathMaterial: THREE.Material
+  windowMaterial: THREE.Material
+}) {
+  const scenery = useMemo(() => {
+    const random = createRandom(913)
+    const angleDeg = (x: number, z: number) => {
+      const deg = (Math.atan2(x, z) * 180) / Math.PI
+      return (deg + 360) % 360
+    }
+    const nearGate = (x: number, z: number, margin: number, minRadius: number) => {
+      if (Math.hypot(x, z) < minRadius) return false
+      const deg = angleDeg(x, z)
+      return GATE_ANGLES.some((gate) => Math.abs(((deg - gate + 540) % 360) - 180) < margin)
+    }
+    const nearField = (x: number, z: number, margin: number) =>
+      FIELDS.some((field) => {
+        const dx = x - field.x
+        const dz = z - field.z
+        const cos = Math.cos(field.yaw)
+        const sin = Math.sin(field.yaw)
+        const localX = dx * cos - dz * sin
+        const localZ = dx * sin + dz * cos
+        return (
+          Math.abs(localX) < field.width / 2 + margin &&
+          Math.abs(localZ) < field.depth / 2 + margin
+        )
+      })
+    const nearLandmark = (x: number, z: number, margin: number) =>
+      Math.hypot(x - WILD_LAKE.x, z - WILD_LAKE.z) < WILD_LAKE.radius + margin ||
+      Math.hypot(x - STONE_CIRCLE.x, z - STONE_CIRCLE.z) < STONE_CIRCLE.radius + margin ||
+      FARMS.some((farm) => Math.hypot(x - farm.x, z - farm.z) < 7 + margin)
+    const scatter = (
+      count: number,
+      inner: number,
+      outer: number,
+      accept: (x: number, z: number) => boolean,
+      scaleMin: number,
+      scaleMax: number,
+    ) => {
+      const placements: Placement[] = []
+      let guard = 0
+      while (placements.length < count && guard < count * 40) {
+        guard += 1
+        const angle = random() * Math.PI * 2
+        const radius = inner + random() * (outer - inner)
+        const x = Math.sin(angle) * radius
+        const z = Math.cos(angle) * radius
+        if (!accept(x, z)) continue
+        placements.push({
+          x,
+          z,
+          rotY: random() * Math.PI * 2,
+          scale: scaleMin + random() * (scaleMax - scaleMin),
+          shade: 0.86 + random() * 0.2,
+        })
+      }
+      return placements
+    }
+
+    const broadleaf = scatter(
+      64,
+      42,
+      92,
+      (x, z) => !nearGate(x, z, 6, 40) && !nearField(x, z, 1.6) && !nearLandmark(x, z, 1.5),
+      0.9,
+      1.7,
+    )
+    const rocks = scatter(
+      42,
+      40,
+      92,
+      (x, z) => !nearGate(x, z, 4, 40) && !nearField(x, z, 1) && !nearLandmark(x, z, 0.5),
+      0.45,
+      1.5,
+    )
+    const shore: Placement[] = Array.from({ length: 10 }, (_, index) => {
+      const angle = (index / 10) * Math.PI * 2 + 0.3
+      return {
+        x: WILD_LAKE.x + Math.sin(angle) * (WILD_LAKE.radius + 0.5),
+        z: WILD_LAKE.z + Math.cos(angle) * (WILD_LAKE.radius + 0.5),
+        rotY: random() * Math.PI * 2,
+        scale: 0.5 + random() * 0.8,
+        shade: 0.85 + random() * 0.2,
+      }
+    })
+
+    const hedge: Placement[] = []
+    for (let index = 0; index < 178; index += 1) {
+      const angle = (index / 178) * Math.PI * 2 + (random() - 0.5) * 0.02
+      const deg = ((angle * 180) / Math.PI) % 360
+      const blocked = GATE_ANGLES.some(
+        (gate) => Math.abs(((deg - gate + 540) % 360) - 180) < 4.2,
+      )
+      if (blocked) continue
+      const radius = BOUNDARY_RADIUS + 1.1 + (random() - 0.5) * 1.0
+      hedge.push({
+        x: Math.sin(angle) * radius,
+        z: Math.cos(angle) * radius,
+        rotY: random() * Math.PI * 2,
+        scale: 0.8 + random() * 0.5,
+        squash: 0.55,
+        shade: 0.8 + random() * 0.25,
+      })
+    }
+
+    const conifers: Placement[] = []
+    const bands = [
+      { inner: 102, outer: 114, count: 150, min: 1.4, max: 2.2, corridor: true },
+      { inner: 116, outer: 131, count: 100, min: 1.9, max: 2.9, corridor: true },
+      { inner: 134, outer: 164, count: 80, min: 2.4, max: 3.6, corridor: false },
+      { inner: 168, outer: 196, count: 60, min: 2.6, max: 4.0, corridor: false },
+    ]
+    for (const band of bands) {
+      for (let index = 0; index < band.count; index += 1) {
+        const angle = random() * Math.PI * 2
+        const radius = band.inner + random() * (band.outer - band.inner)
+        const x = Math.sin(angle) * radius
+        const z = Math.cos(angle) * radius
+        if (band.corridor && nearGate(x, z, 2.4, 100)) continue
+        conifers.push({
+          x,
+          z,
+          rotY: random() * Math.PI * 2,
+          scale: band.min + random() * (band.max - band.min),
+          shade: 0.82 + random() * 0.26,
+        })
+      }
+    }
+
+    const crops: Placement[] = []
+    for (const field of FIELDS) {
+      for (let row = 0; row < 9; row += 1) {
+        const localX = -4.8 + row * 1.2
+        crops.push({
+          x: field.x + Math.cos(field.yaw) * localX,
+          z: field.z - Math.sin(field.yaw) * localX,
+          rotY: field.yaw,
+          scale: 1,
+          shade: 0.9 + random() * 0.18,
+        })
+      }
+    }
+
+    const coniferParts = {
+      trunk: new THREE.CylinderGeometry(0.16, 0.26, 2.2, 5),
+      lower: new THREE.ConeGeometry(1.75, 3.6, 7),
+      upper: new THREE.ConeGeometry(1.05, 2.9, 7),
+    }
+    coniferParts.trunk.translate(0, 1.1, 0)
+    coniferParts.lower.translate(0, 3.4, 0)
+    coniferParts.upper.translate(0, 5.5, 0)
+
+    const broadleafParts = {
+      trunk: new THREE.CylinderGeometry(0.18, 0.3, 3.2, 6),
+      crown: new THREE.IcosahedronGeometry(1, 1),
+      crownTop: new THREE.IcosahedronGeometry(1, 1),
+    }
+    broadleafParts.trunk.translate(0, 1.6, 0)
+    broadleafParts.crown.scale(2.2, 1.7, 2.2).translate(0, 4.6, 0)
+    broadleafParts.crownTop.scale(1.4, 1.1, 1.4).translate(0.8, 5.7, 0.2)
+
+    const rockGeometry = new THREE.DodecahedronGeometry(1, 0)
+    rockGeometry.translate(0, 0.55, 0)
+    const hedgeGeometry = new THREE.DodecahedronGeometry(1, 0)
+    hedgeGeometry.translate(0, 0.6, 0)
+    const cropGeometry = new THREE.BoxGeometry(0.5, 0.18, 9.2)
+    cropGeometry.translate(0, 0.09, 0)
+
+    return {
+      coniferTrunks: instances(coniferParts.trunk, WOOD_DARK, conifers),
+      coniferLower: instances(coniferParts.lower, LEAF_DARK, conifers),
+      coniferUpper: instances(coniferParts.upper, LEAF, conifers),
+      broadleafTrunks: instances(broadleafParts.trunk, WOOD, broadleaf),
+      broadleafCrowns: instances(broadleafParts.crown, LEAF_DARK, broadleaf),
+      broadleafTops: instances(broadleafParts.crownTop, LEAF, broadleaf),
+      rocks: instances(rockGeometry, STONE_DARK, [...rocks, ...shore]),
+      hedge: instances(hedgeGeometry, LEAF_DARK, hedge),
+      crops: instances(cropGeometry, CROP, crops),
+    }
+  }, [])
+
+  return (
+    <group>
+      {GATE_ANGLES.map((gate) => (
+        <group key={`wild-road-${gate}`} rotation={[0, gate * DEG, 0]}>
+          <mesh
+            position={[0, 0.01, (GATE_PATH.outer + WILD_ROAD_END) / 2]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            receiveShadow
+            material={pathMaterial}
+          >
+            <planeGeometry args={[2.8, WILD_ROAD_END - GATE_PATH.outer]} />
+          </mesh>
+        </group>
+      ))}
+      <mesh
+        position={[0, 0.016, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+        material={pathMaterial}
+      >
+        <ringGeometry args={[60.6, 63.4, 128]} />
+      </mesh>
+
+      {FIELDS.map((field, index) => (
+        <group
+          key={`field-${index}`}
+          position={[field.x, 0.008, field.z]}
+          rotation={[0, field.yaw, 0]}
+        >
+          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={SOIL}>
+            <planeGeometry args={[field.width, field.depth]} />
+          </mesh>
+        </group>
+      ))}
+      <primitive object={scenery.crops} />
+      {FARMS.map((farm, index) => (
+        <Cottage
+          key={`farm-${index}`}
+          x={farm.x}
+          z={farm.z}
+          yaw={farm.yaw}
+          windowMaterial={windowMaterial}
+        />
+      ))}
+
+      <mesh
+        position={[WILD_LAKE.x, 0.03, WILD_LAKE.z]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+        material={WATER}
+      >
+        <circleGeometry args={[WILD_LAKE.radius, 40]} />
+      </mesh>
+      {STONES.map((stone, index) => (
+        <mesh
+          key={`stone-${index}`}
+          position={[stone.x, stone.height / 2 - 0.2, stone.z]}
+          rotation={[stone.tilt, stone.yaw, stone.tilt * 0.6]}
+          castShadow
+          material={index % 2 === 0 ? STONE : STONE_DARK}
+        >
+          <boxGeometry args={[1.0, stone.height, 0.8]} />
+        </mesh>
+      ))}
+
+      <primitive object={scenery.broadleafTrunks} />
+      <primitive object={scenery.broadleafCrowns} />
+      <primitive object={scenery.broadleafTops} />
+      <primitive object={scenery.rocks} />
+      <primitive object={scenery.hedge} />
+      <primitive object={scenery.coniferTrunks} />
+      <primitive object={scenery.coniferLower} />
+      <primitive object={scenery.coniferUpper} />
+    </group>
+  )
+}
+
+const HILL_GEO = new THREE.SphereGeometry(1, 14, 9)
+const MOUNTAIN_GEO = new THREE.ConeGeometry(1, 1, 6, 1)
+
+// Distant hills and peaks keep the horizon closed: with the fog they fade
+// into the sky instead of showing an empty plane edge.
+function Backdrop() {
+  const { hills, mountains } = useMemo(() => {
+    const random = createRandom(417)
+    const hills = Array.from({ length: 14 }, (_, index) => {
+      const angle = (index / 14) * Math.PI * 2 + (random() - 0.5) * 0.16
+      const radius = 200 + random() * 50
+      const sx = 50 + random() * 40
+      const sy = 16 + random() * 17
+      const sz = sx * (0.72 + random() * 0.5)
+      return {
+        x: Math.sin(angle) * radius,
+        z: Math.cos(angle) * radius,
+        sx,
+        sy,
+        sz,
+        y: -sy * 0.34,
+        rotY: random() * Math.PI,
+      }
+    })
+    const mountains = Array.from({ length: 16 }, (_, index) => {
+      const angle = (index / 16) * Math.PI * 2 + (random() - 0.5) * 0.12
+      const radius = 300 + random() * 50
+      const height = 85 + random() * 50
+      const width = 65 + random() * 35
+      return {
+        x: Math.sin(angle) * radius,
+        z: Math.cos(angle) * radius,
+        height,
+        width,
+        rotY: random() * Math.PI * 2,
+        far: index % 3 === 0,
+      }
+    })
+    return { hills, mountains }
+  }, [])
+
+  return (
+    <group>
+      {hills.map((hill, index) => (
+        <mesh
+          key={`hill-${index}`}
+          geometry={HILL_GEO}
+          material={HILL}
+          position={[hill.x, hill.y, hill.z]}
+          rotation={[0, hill.rotY, 0]}
+          scale={[hill.sx, hill.sy, hill.sz]}
+        />
+      ))}
+      {mountains.map((mountain, index) => (
+        <mesh
+          key={`peak-${index}`}
+          geometry={MOUNTAIN_GEO}
+          material={mountain.far ? MOUNTAIN_FAR : MOUNTAIN}
+          position={[mountain.x, mountain.height / 2 - 10, mountain.z]}
+          rotation={[0, mountain.rotY, 0]}
+          scale={[mountain.width, mountain.height, mountain.width]}
+        />
+      ))}
+    </group>
+  )
+}
+
 export function OuterDistrict({
   pathMaterial,
   bulbMaterial,
@@ -636,6 +1028,9 @@ export function OuterDistrict({
           <dodecahedronGeometry args={[0.6, 0]} />
         </mesh>
       ))}
+
+      <OuterWilds pathMaterial={pathMaterial} windowMaterial={windowMaterial} />
+      <Backdrop />
     </group>
   )
 }

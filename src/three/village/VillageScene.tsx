@@ -1,7 +1,9 @@
 import { Html, PerformanceMonitor } from '@react-three/drei'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
+import type { MapKey } from '../../lib/maps'
 import { Avatar } from './Avatar'
 import { VillageEnvironment } from './VillageProps'
 import { seatSpot } from './layout'
@@ -32,8 +34,88 @@ type VillageSceneProps = {
   locked?: boolean
   pickableIds?: Set<string> | null
   selectedId?: string | null
+  aimedId?: string | null
+  aiming?: boolean
   pointing?: boolean
   onPick?: (userId: string) => void
+  onAim?: (userId: string | null) => void
+  voteCounts?: Record<string, number>
+  showVotes?: boolean
+  mayorId?: string | null
+  mapKey?: MapKey
+}
+
+/**
+ * Center-screen targeting: the crosshair raycasts from the middle of the
+ * camera every frame, and a left click seals whatever soul it finds there.
+ */
+function AimPicker({
+  enabled,
+  pickableIds,
+  onAim,
+  onPick,
+}: {
+  enabled: boolean
+  pickableIds: Set<string> | null
+  onAim?: (userId: string | null) => void
+  onPick?: (userId: string) => void
+}) {
+  const { camera, gl, scene } = useThree()
+  const raycaster = useMemo(() => new THREE.Raycaster(), [])
+  const center = useMemo(() => new THREE.Vector2(0, 0), [])
+  const current = useRef<string | null>(null)
+
+  useFrame(() => {
+    if (!enabled || !pickableIds) {
+      if (current.current !== null) {
+        current.current = null
+        onAim?.(null)
+      }
+      if (import.meta.env.DEV) {
+        ;(window as unknown as Record<string, unknown>).__aimDebug = {
+          enabled: false,
+        }
+      }
+      return
+    }
+    raycaster.setFromCamera(center, camera)
+    const hits = raycaster.intersectObjects(scene.children, true)
+    let found: string | null = null
+    for (const hit of hits) {
+      let node: THREE.Object3D | null = hit.object
+      while (node && !node.userData.aimTarget) node = node.parent
+      const id = node?.userData.aimTarget as string | undefined
+      if (id && pickableIds.has(id)) {
+        found = id
+        break
+      }
+    }
+    if (import.meta.env.DEV) {
+      ;(window as unknown as Record<string, unknown>).__aimDebug = {
+        enabled: true,
+        hits: hits.length,
+        found: found?.slice(0, 8) ?? null,
+        want: pickableIds.size,
+      }
+    }
+    if (found !== current.current) {
+      current.current = found
+      onAim?.(found)
+    }
+  })
+
+  useEffect(() => {
+    if (!enabled) return
+    const element = gl.domElement
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      if (current.current) onPick?.(current.current)
+    }
+    element.addEventListener('pointerdown', down)
+    return () => element.removeEventListener('pointerdown', down)
+  }, [enabled, gl, onPick])
+
+  return null
 }
 
 export function VillageScene({
@@ -52,8 +134,15 @@ export function VillageScene({
   locked = false,
   pickableIds = null,
   selectedId = null,
+  aimedId = null,
+  aiming = false,
   pointing = false,
   onPick,
+  onAim,
+  voteCounts = {},
+  showVotes = false,
+  mayorId = null,
+  mapKey = 'moonlit_village',
 }: VillageSceneProps) {
   const night = phase !== 'day'
   const [highQuality, setHighQuality] = useState(true)
@@ -78,7 +167,7 @@ export function VillageScene({
     <Canvas
       shadows
       dpr={highQuality ? [1, 1.75] : [0.85, 1.15]}
-      camera={{ position: [0, 8.6, 11.4], fov: 52, near: 0.1, far: 220 }}
+      camera={{ position: [0, 8.6, 11.4], fov: 52, near: 0.1, far: 800 }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
     >
       <color attach="background" args={[night ? '#050811' : '#b0c2d2']} />
@@ -87,6 +176,12 @@ export function VillageScene({
       <Html position={[0, -1000, 0]} zIndexRange={[0, 0]} style={{ display: 'none' }}>
         <span />
       </Html>
+      <AimPicker
+        enabled={Boolean(aiming && pickableIds && pickableIds.size > 0)}
+        pickableIds={pickableIds}
+        onAim={onAim}
+        onPick={onPick}
+      />
       <Suspense fallback={null}>
         <PerformanceMonitor
           flipflops={3}
@@ -97,6 +192,7 @@ export function VillageScene({
             night={night}
             highQuality={highQuality}
             seatCount={players.length}
+            mapKey={mapKey}
           />
           {players.map((player) => {
             const spawn = seats[player.user_id] ?? { x: 0, z: 4, yaw: Math.PI }
@@ -121,8 +217,12 @@ export function VillageScene({
                 locked={locked}
                 selectable={Boolean(pickableIds?.has(player.user_id))}
                 selected={selectedId === player.user_id}
+                aimed={aimedId === player.user_id}
+                aiming={aiming}
                 pointing={pointing && isSelf}
-                onSelect={onPick ? () => onPick(player.user_id) : undefined}
+                votes={voteCounts[player.user_id] ?? 0}
+                showVotes={showVotes}
+                isMayor={mayorId === player.user_id}
               />
             )
           })}

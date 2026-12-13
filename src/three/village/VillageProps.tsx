@@ -2,6 +2,7 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
+import { mapOf, type MapKey } from '../../lib/maps'
 import { LANTERNS, createRandom, seatSpot } from './layout'
 import { OuterDistrict } from './OuterDistrict'
 import { VillageMap } from './VillageMap'
@@ -13,8 +14,8 @@ const DAY = {
   skyHorizon: '#cfe0ee',
   skyBottom: '#eadcbb',
   fog: '#b0c2d2',
-  fogNear: 30,
-  fogFar: 108,
+  fogNear: 60,
+  fogFar: 310,
   ambient: '#ffe4bd',
   ambientI: 0.55,
   hemiSky: '#a7c1e0',
@@ -42,8 +43,8 @@ const NIGHT = {
   skyHorizon: '#0a1424',
   skyBottom: '#0d1522',
   fog: '#060a13',
-  fogNear: 18,
-  fogFar: 92,
+  fogNear: 30,
+  fogFar: 240,
   ambient: '#8fa3d6',
   ambientI: 0.42,
   hemiSky: '#2c3a5e',
@@ -66,30 +67,26 @@ const NIGHT = {
   ring: '#342e24',
 }
 
+const MAP_AIR: Record<
+  MapKey,
+  { nightFogNear: number; nightFogFar: number; stars: number; firefly: number }
+> = {
+  moonlit_village: { nightFogNear: 32, nightFogFar: 240, stars: 0.85, firefly: 0.85 },
+  black_forest: { nightFogNear: 18, nightFogFar: 150, stars: 0.45, firefly: 0.55 },
+  frozen_hamlet: { nightFogNear: 50, nightFogFar: 310, stars: 0.95, firefly: 0.2 },
+  blood_marsh: { nightFogNear: 24, nightFogFar: 180, stars: 0.7, firefly: 0.75 },
+}
+
 const DAY_TOP = new THREE.Color(DAY.skyTop)
 const DAY_HORIZON = new THREE.Color(DAY.skyHorizon)
 const DAY_BOTTOM = new THREE.Color(DAY.skyBottom)
-const NIGHT_TOP = new THREE.Color(NIGHT.skyTop)
-const NIGHT_HORIZON = new THREE.Color(NIGHT.skyHorizon)
-const NIGHT_BOTTOM = new THREE.Color(NIGHT.skyBottom)
-const DAY_FOG = new THREE.Color(DAY.fog)
-const NIGHT_FOG = new THREE.Color(NIGHT.fog)
 const DAY_AMBIENT = new THREE.Color(DAY.ambient)
-const NIGHT_AMBIENT = new THREE.Color(NIGHT.ambient)
 const DAY_HEMI_SKY = new THREE.Color(DAY.hemiSky)
-const NIGHT_HEMI_SKY = new THREE.Color(NIGHT.hemiSky)
 const DAY_HEMI_GROUND = new THREE.Color(DAY.hemiGround)
-const NIGHT_HEMI_GROUND = new THREE.Color(NIGHT.hemiGround)
 const DAY_DIR = new THREE.Color(DAY.dir)
-const NIGHT_DIR = new THREE.Color(NIGHT.dir)
 const DAY_CLOUD = new THREE.Color(DAY.cloud)
 const NIGHT_CLOUD = new THREE.Color(NIGHT.cloud)
-const DAY_GROUND = new THREE.Color(DAY.ground)
-const NIGHT_GROUND = new THREE.Color(NIGHT.ground)
-const DAY_PLAZA = new THREE.Color(DAY.plaza)
-const NIGHT_PLAZA = new THREE.Color(NIGHT.plaza)
-const DAY_RING = new THREE.Color(DAY.ring)
-const NIGHT_RING = new THREE.Color(NIGHT.ring)
+const MOON_BASE = new THREE.Color('#f2ead4')
 
 function Ground({
   groundMaterial,
@@ -108,7 +105,7 @@ function Ground({
         receiveShadow
         material={groundMaterial}
       >
-        <circleGeometry args={[90, 72]} />
+        <circleGeometry args={[400, 128]} />
       </mesh>
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
@@ -133,7 +130,7 @@ function Ground({
 function SkyDome({ material }: { material: THREE.ShaderMaterial }) {
   return (
     <mesh material={material} frustumCulled={false} renderOrder={-2}>
-      <sphereGeometry args={[118, 32, 24]} />
+      <sphereGeometry args={[640, 32, 24]} />
     </mesh>
   )
 }
@@ -141,11 +138,11 @@ function SkyDome({ material }: { material: THREE.ShaderMaterial }) {
 function Stars({ materialRef }: { materialRef: RefObject<THREE.PointsMaterial | null> }) {
   const positions = useMemo(() => {
     const random = createRandom(42)
-    const data = new Float32Array(700 * 3)
-    for (let index = 0; index < 700; index += 1) {
+    const data = new Float32Array(900 * 3)
+    for (let index = 0; index < 900; index += 1) {
       const theta = random() * Math.PI * 2
       const phi = Math.acos(0.12 + random() * 0.88)
-      const radius = 86 + random() * 18
+      const radius = 520 + random() * 80
       data[index * 3] = Math.sin(phi) * Math.cos(theta) * radius
       data[index * 3 + 1] = Math.cos(phi) * radius
       data[index * 3 + 2] = Math.sin(phi) * Math.sin(theta) * radius
@@ -160,7 +157,7 @@ function Stars({ materialRef }: { materialRef: RefObject<THREE.PointsMaterial | 
       </bufferGeometry>
       <pointsMaterial
         ref={materialRef}
-        size={0.16}
+        size={0.9}
         color="#cfd8ff"
         transparent
         opacity={0.85}
@@ -176,21 +173,21 @@ function Clouds({ material }: { material: THREE.MeshBasicMaterial }) {
   const group = useRef<THREE.Group>(null)
   const clusters = useMemo(() => {
     const random = createRandom(88)
-    return Array.from({ length: 7 }, () => {
+    return Array.from({ length: 9 }, () => {
       const angle = random() * Math.PI * 2
-      const radius = 46 + random() * 26
+      const radius = 130 + random() * 90
       return {
         position: [
           Math.sin(angle) * radius,
-          27 + random() * 9,
+          55 + random() * 26,
           Math.cos(angle) * radius,
         ] as [number, number, number],
-        scale: 0.8 + random() * 0.9,
+        scale: 1.7 + random() * 1.6,
         puffs: Array.from({ length: 4 }, () => ({
           offset: [
-            (random() - 0.5) * 7,
-            (random() - 0.5) * 1.2,
-            (random() - 0.5) * 3.6,
+            (random() - 0.5) * 16,
+            (random() - 0.5) * 2.8,
+            (random() - 0.5) * 8,
           ] as [number, number, number],
           scale: 0.7 + random() * 0.8,
         })),
@@ -222,9 +219,9 @@ function Sun({ materialRef, glowRef }: {
   glowRef: RefObject<THREE.MeshBasicMaterial | null>
 }) {
   return (
-    <group position={[34, 40, -58]}>
+    <group position={[146, 172, -249]}>
       <mesh>
-        <sphereGeometry args={[3.4, 18, 14]} />
+        <sphereGeometry args={[14.6, 18, 14]} />
         <meshBasicMaterial
           ref={materialRef}
           color="#fff3cf"
@@ -235,7 +232,7 @@ function Sun({ materialRef, glowRef }: {
         />
       </mesh>
       <mesh>
-        <sphereGeometry args={[5.6, 16, 12]} />
+        <sphereGeometry args={[24, 16, 12]} />
         <meshBasicMaterial
           ref={glowRef}
           color="#ffd9a0"
@@ -256,9 +253,9 @@ function Moon({ materialRef, glowRef }: {
   glowRef: RefObject<THREE.MeshBasicMaterial | null>
 }) {
   return (
-    <group position={[-30, 32, -56]}>
+    <group position={[-129, 138, -241]}>
       <mesh>
-        <sphereGeometry args={[2.6, 20, 16]} />
+        <sphereGeometry args={[11.2, 20, 16]} />
         <meshBasicMaterial
           ref={materialRef}
           color="#f2ead4"
@@ -269,7 +266,7 @@ function Moon({ materialRef, glowRef }: {
         />
       </mesh>
       <mesh>
-        <sphereGeometry args={[4.4, 16, 12]} />
+        <sphereGeometry args={[19, 16, 12]} />
         <meshBasicMaterial
           ref={glowRef}
           color="#c9d6ff"
@@ -288,12 +285,12 @@ function Moon({ materialRef, glowRef }: {
 function Fireflies({ materialRef }: { materialRef: RefObject<THREE.PointsMaterial | null> }) {
   const positions = useMemo(() => {
     const random = createRandom(512)
-    const data = new Float32Array(130 * 3)
-    for (let index = 0; index < 130; index += 1) {
+    const data = new Float32Array(900 * 3)
+    for (let index = 0; index < 900; index += 1) {
       const angle = random() * Math.PI * 2
-      const radius = 4 + random() * 26
+      const radius = 4 + random() * 90
       data[index * 3] = Math.sin(angle) * radius
-      data[index * 3 + 1] = 0.5 + random() * 2.1
+      data[index * 3 + 1] = 0.55 + random() * 2.4
       data[index * 3 + 2] = Math.cos(angle) * radius
     }
     return data
@@ -480,14 +477,48 @@ export function VillageEnvironment({
   night,
   highQuality,
   seatCount,
+  mapKey,
 }: {
   night: boolean
   highQuality: boolean
   seatCount: number
+  mapKey: MapKey
 }) {
   const { scene } = useThree()
   const mix = useRef(night ? 1 : 0)
   const target = night ? 1 : 0
+
+  const mood = useMemo(() => {
+    const preset = mapOf(mapKey)
+    const air = MAP_AIR[mapKey]
+    const tint = (base: string, toward: string, amount: number) =>
+      new THREE.Color(base).lerp(new THREE.Color(toward), amount)
+    return {
+      dayTop: tint(DAY.skyTop, preset.sky[0], 0.16),
+      dayHorizon: tint(DAY.skyHorizon, preset.sky[1], 0.09),
+      dayBottom: tint(DAY.skyBottom, preset.sky[0], 0.08),
+      nightTop: tint(NIGHT.skyTop, preset.sky[2], 0.75),
+      nightHorizon: tint(NIGHT.skyHorizon, preset.sky[1], 0.6),
+      nightBottom: tint(NIGHT.skyBottom, preset.sky[0], 0.45),
+      fogDay: tint(DAY.fog, preset.sky[0], 0.12),
+      fogNight: tint(NIGHT.fog, preset.sky[0], 0.28),
+      fogNear: air.nightFogNear,
+      fogFar: air.nightFogFar,
+      dayGround: tint(DAY.ground, preset.sky[0], 0.22),
+      nightGround: tint(NIGHT.ground, preset.sky[0], 0.5),
+      dayPlaza: tint(DAY.plaza, preset.sky[0], 0.15),
+      nightPlaza: tint(NIGHT.plaza, preset.sky[0], 0.35),
+      dayRing: tint(DAY.ring, preset.sky[0], 0.12),
+      nightRing: tint(NIGHT.ring, preset.sky[0], 0.3),
+      nightAmbient: tint(NIGHT.ambient, preset.sky[0], 0.35),
+      nightHemiSky: tint(NIGHT.hemiSky, preset.sky[1], 0.4),
+      nightHemiGround: tint(NIGHT.hemiGround, preset.ground, 0.3),
+      nightDir: tint(NIGHT.dir, preset.moon, 0.3),
+      moon: new THREE.Color(preset.moon),
+      stars: air.stars,
+      firefly: air.firefly,
+    }
+  }, [mapKey])
 
   const ambient = useRef<THREE.AmbientLight>(null)
   const hemi = useRef<THREE.HemisphereLight>(null)
@@ -580,6 +611,10 @@ export function VillageEnvironment({
   )
 
   const torch = useRef(new THREE.Vector3())
+  // The shadow frustum is small (it only covers the play area around the
+  // viewer), so it slides along with the camera instead of covering the
+  // whole enlarged map at once.
+  const shadowTarget = useMemo(() => new THREE.Object3D(), [])
 
   useFrame((state, delta) => {
     const step = Math.min(1, delta * 0.9)
@@ -589,53 +624,67 @@ export function VillageEnvironment({
 
     if (scene.fog) {
       const fog = scene.fog as THREE.Fog
-      fog.color.lerpColors(DAY_FOG, NIGHT_FOG, m)
-      fog.near = THREE.MathUtils.lerp(DAY.fogNear, NIGHT.fogNear, m)
-      fog.far = THREE.MathUtils.lerp(DAY.fogFar, NIGHT.fogFar, m)
+      fog.color.lerpColors(mood.fogDay, mood.fogNight, m)
+      fog.near = THREE.MathUtils.lerp(DAY.fogNear, mood.fogNear, m)
+      fog.far = THREE.MathUtils.lerp(DAY.fogFar, mood.fogFar, m)
     }
     if (scene.background instanceof THREE.Color) {
-      scene.background.lerpColors(DAY_FOG, NIGHT_FOG, m)
+      scene.background.lerpColors(mood.fogDay, mood.fogNight, m)
     }
-    skyMaterial.uniforms.uTop.value.lerpColors(DAY_TOP, NIGHT_TOP, m)
-    skyMaterial.uniforms.uHorizon.value.lerpColors(DAY_HORIZON, NIGHT_HORIZON, m)
-    skyMaterial.uniforms.uBottom.value.lerpColors(DAY_BOTTOM, NIGHT_BOTTOM, m)
+    skyMaterial.uniforms.uTop.value.lerpColors(mood.dayTop, mood.nightTop, m)
+    skyMaterial.uniforms.uHorizon.value.lerpColors(mood.dayHorizon, mood.nightHorizon, m)
+    skyMaterial.uniforms.uBottom.value.lerpColors(mood.dayBottom, mood.nightBottom, m)
 
     if (ambient.current) {
       ambient.current.intensity = THREE.MathUtils.lerp(DAY.ambientI, NIGHT.ambientI, m)
-      ambient.current.color.lerpColors(DAY_AMBIENT, NIGHT_AMBIENT, m)
+      ambient.current.color.lerpColors(DAY_AMBIENT, mood.nightAmbient, m)
     }
     if (hemi.current) {
       hemi.current.intensity = THREE.MathUtils.lerp(DAY.hemiI, NIGHT.hemiI, m)
-      hemi.current.color.lerpColors(DAY_HEMI_SKY, NIGHT_HEMI_SKY, m)
-      hemi.current.groundColor.lerpColors(DAY_HEMI_GROUND, NIGHT_HEMI_GROUND, m)
+      hemi.current.color.lerpColors(DAY_HEMI_SKY, mood.nightHemiSky, m)
+      hemi.current.groundColor.lerpColors(DAY_HEMI_GROUND, mood.nightHemiGround, m)
     }
     if (dir.current) {
       dir.current.intensity = THREE.MathUtils.lerp(DAY.dirI, NIGHT.dirI, m)
-      dir.current.color.lerpColors(DAY_DIR, NIGHT_DIR, m)
+      dir.current.color.lerpColors(DAY_DIR, mood.nightDir, m)
       torch.current.lerpVectors(DAY.dirPos, NIGHT.dirPos, m)
-      dir.current.position.copy(torch.current)
+      const focus = state.camera.position
+      if (dir.current.target !== shadowTarget) dir.current.target = shadowTarget
+      dir.current.position.set(
+        torch.current.x + focus.x,
+        torch.current.y,
+        torch.current.z + focus.z,
+      )
+      shadowTarget.position.set(focus.x, 0, focus.z)
     }
-    if (stars.current) stars.current.opacity = THREE.MathUtils.lerp(DAY.stars, NIGHT.stars, m)
+    if (stars.current) stars.current.opacity = THREE.MathUtils.lerp(DAY.stars, mood.stars, m)
     if (fireflies.current) {
       fireflies.current.opacity =
-        THREE.MathUtils.lerp(DAY.firefly, NIGHT.firefly, m) * (0.8 + Math.sin(time * 1.7) * 0.2)
+        THREE.MathUtils.lerp(DAY.firefly, mood.firefly, m) * (0.8 + Math.sin(time * 1.7) * 0.2)
     }
     if (sunCore.current) sunCore.current.opacity = 1 - m
     if (sunGlow.current) sunGlow.current.opacity = (1 - m) * 0.35
-    if (moonCore.current) moonCore.current.opacity = m
-    if (moonGlow.current) moonGlow.current.opacity = m * 0.18
+    if (moonCore.current) {
+      moonCore.current.opacity = m
+      moonCore.current.color.lerpColors(MOON_BASE, mood.moon, m)
+    }
+    if (moonGlow.current) {
+      moonGlow.current.opacity = m * 0.18
+      moonGlow.current.color.lerpColors(MOON_BASE, mood.moon, m)
+    }
     if (lanternA.current) lanternA.current.intensity = THREE.MathUtils.lerp(DAY.lantern, NIGHT.lantern, m)
     if (lanternB.current) lanternB.current.intensity = THREE.MathUtils.lerp(DAY.lantern, NIGHT.lantern, m)
     bulbMaterial.emissiveIntensity = THREE.MathUtils.lerp(DAY.bulb, NIGHT.bulb, m)
     windowMaterial.emissiveIntensity = THREE.MathUtils.lerp(DAY.window, NIGHT.window, m)
     cloudMaterial.color.lerpColors(DAY_CLOUD, NIGHT_CLOUD, m)
     cloudMaterial.opacity = THREE.MathUtils.lerp(DAY.cloudI, NIGHT.cloudI, m)
-    terrainMaterials.ground.color.lerpColors(DAY_GROUND, NIGHT_GROUND, m)
-    terrainMaterials.plaza.color.lerpColors(DAY_PLAZA, NIGHT_PLAZA, m)
-    terrainMaterials.ring.color.lerpColors(DAY_RING, NIGHT_RING, m)
+    terrainMaterials.ground.color.lerpColors(mood.dayGround, mood.nightGround, m)
+    terrainMaterials.plaza.color.lerpColors(mood.dayPlaza, mood.nightPlaza, m)
+    terrainMaterials.ring.color.lerpColors(mood.dayRing, mood.nightRing, m)
 
     if (import.meta.env.DEV) {
       ;(window as unknown as { __villageMix?: number }).__villageMix = m
+      ;(window as unknown as { __villageMap?: string }).__villageMap = mapKey
     }
   })
 
@@ -663,14 +712,15 @@ export function VillageEnvironment({
         shadow-mapSize-width={highQuality ? 2048 : 1024}
         shadow-mapSize-height={highQuality ? 2048 : 1024}
         shadow-camera-near={1}
-        shadow-camera-far={100}
-        shadow-camera-left={-44}
-        shadow-camera-right={44}
-        shadow-camera-top={44}
-        shadow-camera-bottom={-44}
+        shadow-camera-far={160}
+        shadow-camera-left={-52}
+        shadow-camera-right={52}
+        shadow-camera-top={52}
+        shadow-camera-bottom={-52}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
       />
+      <primitive object={shadowTarget} />
 
       <Ground
         groundMaterial={terrainMaterials.ground}

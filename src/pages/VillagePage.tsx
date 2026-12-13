@@ -8,22 +8,28 @@ import { VoiceBar } from '../components/voice/VoiceBar'
 import { errorMessage } from '../lib/errors'
 import {
   confirmRole,
+  dayTick,
   getGameState,
   nightTick,
+  readyDayVote,
   submitCupidPair,
   submitDayVote,
   submitHunterShot,
+  submitMayorVote,
   submitNightAction,
   type GameState,
   type NightActionKind,
 } from '../lib/games'
+import { mapOf, type MapKey } from '../lib/maps'
 import { abandonPractice, mapPracticeError, practiceStep } from '../lib/practice'
 import { getCharacters } from '../lib/progress'
+import { getRoomByCode } from '../lib/rooms'
 import { FACTIONS, getRole, type Faction } from '../lib/roles'
 import { supabase } from '../lib/supabase'
 import { openVillageChannel } from '../lib/villageChannel'
 import { useAuthStore } from '../stores/authStore'
 import { isCharacterChoice, type CharacterChoice } from '../three/village/characterModels'
+import { BOUNDARY_RADIUS } from '../three/village/layout'
 import { VillageScene } from '../three/village/VillageScene'
 import type {
   CameraSettings,
@@ -56,7 +62,7 @@ const ACTION_FX: Record<
   swap: { kind: 'vision', color: '#c9a6ff', label: 'Fates exchanged' },
 }
 
-type UiActionKind = NightActionKind | 'vote' | 'shot'
+type UiActionKind = NightActionKind | 'vote' | 'mayor' | 'shot'
 
 type UiAction = {
   kind: UiActionKind
@@ -77,6 +83,7 @@ const PICK_VERBS: Record<UiActionKind, string> = {
   pair: 'Bind as lovers',
   skip: 'Abstain',
   vote: 'Cast a ballot against',
+  mayor: 'Elect as mayor',
   shot: 'Fire at',
 }
 
@@ -93,8 +100,12 @@ const ACTION_ERRORS: Record<string, string> = {
   not_night: 'The night has passed.',
   not_your_turn: 'Not your call yet — the roles are called one by one.',
   not_day: 'The vote is closed.',
+  not_day_phase: 'The day has passed.',
+  vote_not_open: 'The ballot opens after the discussion.',
+  mayor_not_open: 'The mayoral election is closed.',
   not_hunter: 'The last shot has passed.',
   dead_cannot: 'The dead cannot act.',
+  dead_players_cannot_act: 'The dead cannot act.',
   not_a_player: 'Only the players of this match may act.',
 }
 
@@ -146,6 +157,7 @@ export default function VillagePage() {
   const user = useAuthStore((state) => state.user)
   const profileCharacter = useAuthStore((state) => state.profile?.character)
   const [state, setState] = useState<GameState | null>(null)
+  const [mapKey, setMapKey] = useState<MapKey>('moonlit_village')
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
   const [positions, setPositions] = useState<Record<string, StoredPosition>>({})
@@ -160,6 +172,7 @@ export default function VillagePage() {
   const [reportsOpen, setReportsOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const [nowTs, setNowTs] = useState(() => Date.now())
   const [cameraResetAt, setCameraResetAt] = useState(0)
   const revealShown = useRef<string | null>(null)
   const sendRef = useRef<((x: number, z: number, yaw: number) => void) | null>(null)
@@ -225,6 +238,20 @@ export default function VillagePage() {
     void refresh()
   }, [refresh])
 
+  useEffect(() => {
+    let active = true
+    void getRoomByCode(code)
+      .then((room) => {
+        if (active && room?.map) setMapKey(room.map)
+      })
+      .catch(() => {
+        // The chosen ambience is cosmetic; the hunt still loads without it.
+      })
+    return () => {
+      active = false
+    }
+  }, [code])
+
   const gameId = state?.game.id
 
   useEffect(() => {
@@ -265,7 +292,8 @@ export default function VillagePage() {
       if (!active || running) return
       running = true
       try {
-        await practiceStep(gameId)
+        if (phase === 'day') await dayTick(gameId)
+        else await practiceStep(gameId)
         if (active) await refresh()
       } catch (err) {
         if (active) setError(mapPracticeError(err))
@@ -280,6 +308,12 @@ export default function VillagePage() {
       window.clearInterval(timer)
     }
   }, [practice, phase, gameId, refresh])
+
+  useEffect(() => {
+    if (state?.game.phase !== 'day' || !state.day.deadline) return
+    const timer = window.setInterval(() => setNowTs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [state?.game.phase, state?.day.stage, state?.day.deadline])
 
   useEffect(() => {
     if (!roleOpen && !chatOpen && !reportsOpen) return
@@ -335,7 +369,8 @@ export default function VillagePage() {
     const roster = new Set(state.players.map((player) => player.user_id))
     const connection = openVillageChannel(roomCode, userId, (message) => {
       if (message.user_id === userId || !roster.has(message.user_id)) return
-      const clamp = (value: number) => Math.max(-40, Math.min(40, value))
+      const limit = BOUNDARY_RADIUS + 2
+      const clamp = (value: number) => Math.max(-limit, Math.min(limit, value))
       setPositions((previous) => ({
         ...previous,
         [message.user_id]: {
@@ -626,7 +661,8 @@ export default function VillagePage() {
         if (!meState.used_poison && !healingTonight) add('poison', 'Poison vial', others)
       }
     } else if (phase === 'day') {
-      add('vote', 'Cast ballot', others)
+      if (state.day.stage === 'vote') add('vote', 'Cast ballot', others)
+      else if (state.day.stage === 'mayor') add('mayor', 'Mayoral ballot', others)
     } else if (hunterTurn) {
       add('shot', 'Last shot', others)
     }
@@ -675,6 +711,7 @@ export default function VillagePage() {
     secondId?: string
   } | null>(null)
   const [pairFirst, setPairFirst] = useState<string | null>(null)
+  const [aimedId, setAimedId] = useState<string | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -682,6 +719,7 @@ export default function VillagePage() {
   useEffect(() => {
     setPicked(null)
     setPairFirst(null)
+    setAimedId(null)
     setActionError(null)
   }, [state?.game.phase, state?.game.night_number, state?.game.day_number])
 
@@ -698,7 +736,10 @@ export default function VillagePage() {
       setActionError(null)
       try {
         if (kind === 'vote') await submitDayVote(state.game.id, target)
-        else if (kind === 'shot') await submitHunterShot(state.game.id, target)
+        else if (kind === 'mayor') {
+          if (!target) throw new Error('invalid_target')
+          await submitMayorVote(state.game.id, target)
+        } else if (kind === 'shot') await submitHunterShot(state.game.id, target)
         else if (kind === 'pair') {
           if (!target || !secondTarget) throw new Error('invalid_target')
           await submitCupidPair(state.game.id, target, secondTarget)
@@ -710,6 +751,8 @@ export default function VillagePage() {
             ? target
               ? 'Your ballot is cast.'
               : 'You abstained from the vote.'
+            : kind === 'mayor'
+              ? 'Your mayoral ballot is cast.'
             : kind === 'shot'
               ? 'The last shot is fired.'
               : kind === 'pair'
@@ -742,6 +785,21 @@ export default function VillagePage() {
       setConfirming(false)
     }
   }, [state, confirming, refresh])
+
+  const markReady = useCallback(async () => {
+    if (!state || actionBusy || state.day.my_ready) return
+    setActionBusy(true)
+    setActionError(null)
+    try {
+      await readyDayVote(state.game.id)
+      setActionNotice('You are ready for the vote.')
+      await refresh()
+    } catch (err) {
+      setActionError(friendlyActionError(err))
+    } finally {
+      setActionBusy(false)
+    }
+  }, [state, actionBusy, refresh])
 
   const handlePick = useCallback(
     (id: string) => {
@@ -791,6 +849,41 @@ export default function VillagePage() {
       window.clearTimeout(timer)
     }
   }, [gameId, state, refresh])
+
+  // Day windows are closed by the first client to reach the deadline; the
+  // server re-checks the clock and will ignore a call that arrives early.
+  useEffect(() => {
+    if (!gameId || !state || state.game.phase !== 'day') return
+    const raw = state.day.deadline
+    if (!raw) return
+    const deadline = new Date(raw).getTime()
+    if (!Number.isFinite(deadline)) return
+    let active = true
+    const delay = Math.min(Math.max(0, deadline - Date.now()) + 300, 60_000)
+    const timer = window.setTimeout(async () => {
+      if (Date.now() < deadline) {
+        if (active) await refresh()
+        return
+      }
+      try {
+        await dayTick(gameId)
+      } catch {
+        // Another client may have opened the next stage first.
+      }
+      if (active) await refresh()
+    }, delay)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [gameId, state, refresh])
+
+  // Live vote badges and readiness counts during the day.
+  useEffect(() => {
+    if (!gameId || !state || state.game.phase !== 'day') return
+    const timer = window.setInterval(() => void refresh(), 3000)
+    return () => window.clearInterval(timer)
+  }, [gameId, state?.game.phase, state?.game.day_number, refresh])
 
   const scenePositions: VillagePositions = useMemo(() => {
     // While the table is seated, network positions are ignored (and would go
@@ -894,6 +987,25 @@ export default function VillagePage() {
     ? state.players.find((player) => player.user_id === picked.secondId)
     : null
   const selectedId = picked?.userId ?? pairFirst ?? null
+  const aiming = Boolean(!picked && !cinematic && pickableIds && pickableIds.size > 0)
+  const aimedPlayer = aimedId
+    ? state.players.find((player) => player.user_id === aimedId) ?? null
+    : null
+  const mayor = state.game.mayor_id
+    ? state.players.find((player) => player.user_id === state.game.mayor_id) ?? null
+    : null
+  const dayStage = state.game.phase === 'day' ? state.day.stage : null
+  const dayDeadline = state.day.deadline ? new Date(state.day.deadline).getTime() : null
+  const daySecondsLeft =
+    dayDeadline && Number.isFinite(dayDeadline)
+      ? Math.max(0, Math.ceil((dayDeadline - nowTs) / 1000))
+      : null
+  const showVotes = state.game.phase === 'day' && state.day.stage === 'vote'
+  const voteCounts: Record<string, number> = {}
+  for (const tally of state.day.votes) voteCounts[tally.user_id] = tally.votes
+  const myMayorTarget = state.day.my_mayor_vote
+    ? state.players.find((player) => player.user_id === state.day.my_mayor_vote) ?? null
+    : null
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#050811]">
@@ -914,10 +1026,47 @@ export default function VillagePage() {
           locked={locked}
           pickableIds={pickableIds}
           selectedId={selectedId}
+          aimedId={aimedId}
+          aiming={aiming}
           pointing={Boolean(picked)}
           onPick={handlePick}
+          onAim={setAimedId}
+          voteCounts={voteCounts}
+          showVotes={showVotes}
+          mayorId={state.game.mayor_id}
+          mapKey={mapKey}
         />
       </div>
+
+      {aiming && (
+        <div
+          data-village-aim
+          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+        >
+          <div className="flex flex-col items-center gap-2">
+            <div
+              className={`relative h-9 w-9 rounded-full border transition-colors ${
+                aimedPlayer ? 'border-gold bg-gold/10' : 'border-white/45'
+              }`}
+            >
+              <span
+                className={`absolute top-1/2 left-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                  aimedPlayer ? 'bg-gold' : 'bg-white/70'
+                }`}
+              />
+            </div>
+            {aimedPlayer ? (
+              <span className="rounded-full border border-gold/40 bg-black/70 px-3 py-0.5 text-[11px] text-gold backdrop-blur">
+                {aimedPlayer.username}
+              </span>
+            ) : (
+              <span className="rounded-full border border-white/10 bg-black/60 px-3 py-1 text-[10px] text-white/45 backdrop-blur">
+                Move the mouse to aim · left-click to choose
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {cinematic && (
         <div className="absolute top-24 left-1/2 z-20 -translate-x-1/2">
@@ -946,15 +1095,54 @@ export default function VillagePage() {
         </div>
       )}
 
-      {!cinematic && state.game.phase === 'day' && (
-        <div className="pointer-events-none absolute top-24 left-1/2 z-20 -translate-x-1/2">
-          <div className="rounded-full border border-gold/30 bg-black/70 px-4 py-1.5 text-[11px] text-gold/90 backdrop-blur">
-            Day {state.game.day_number} ·{' '}
-            {(state.summary.deaths ?? []).length > 0
-              ? `${(state.summary.deaths ?? []).map((death) => death.username).join(', ')} ${
-                  (state.summary.deaths ?? []).length === 1 ? 'was' : 'were'
-                } found dead`
-              : 'no one perished in the night'}
+      {!cinematic && dayStage && (
+        <div
+          data-day-stage={dayStage}
+          data-day-seconds={daySecondsLeft ?? undefined}
+          className="pointer-events-none absolute top-24 left-1/2 z-20 -translate-x-1/2"
+        >
+          <div className="flex flex-col items-center gap-1 rounded-2xl border border-gold/30 bg-black/75 px-5 py-2 text-center backdrop-blur">
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="tracking-[0.2em] text-gold/80 uppercase">
+                Day {state.game.day_number}
+              </span>
+              <span className="text-white/25">·</span>
+              <span className="font-display text-sm text-gold">
+                {dayStage === 'mayor'
+                  ? 'Mayoral election'
+                  : dayStage === 'discussion'
+                    ? 'Discussion'
+                    : 'Exile vote'}
+              </span>
+              {daySecondsLeft !== null && (
+                <span className="font-mono text-[10px] text-white/45">
+                  {Math.floor(daySecondsLeft / 60)}:
+                  {String(daySecondsLeft % 60).padStart(2, '0')}
+                </span>
+              )}
+            </div>
+            <div className="text-[10px] text-white/55">
+              {(state.summary.deaths ?? []).length > 0
+                ? `${(state.summary.deaths ?? []).map((death) => death.username).join(', ')} ${
+                    (state.summary.deaths ?? []).length === 1 ? 'was' : 'were'
+                  } found dead`
+                : 'No one perished in the night'}
+              {' · '}
+              {dayStage === 'mayor'
+                ? `${state.day.mayor_submitted}/${state.day.mayor_required} ballots`
+                : dayStage === 'discussion'
+                  ? `${state.day.ready}/${state.day.ready_required} ready`
+                  : `${state.day.submitted}/${state.day.required} ballots`}
+            </div>
+            <div className="text-[10px]">
+              {mayor ? (
+                <span className="text-gold/80">Mayor · {mayor.username}</span>
+              ) : (
+                <span className="text-white/35">
+                  {dayStage === 'mayor' ? 'The chain is unclaimed' : 'No mayor sits'}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1066,7 +1254,7 @@ export default function VillagePage() {
       {pairFirst && !picked && (
         <div className="pointer-events-none absolute bottom-44 left-1/2 z-20 -translate-x-1/2">
           <div className="rounded-full border border-gold/40 bg-black/75 px-4 py-1.5 text-[11px] text-gold/90 backdrop-blur">
-            First soul chosen — click the second lover
+            First soul chosen — aim at the second lover and left-click
           </div>
         </div>
       )}
@@ -1189,6 +1377,8 @@ export default function VillagePage() {
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-white/50">
               <span className="font-mono tracking-[0.25em]">{state.game.room_code}</span>
+              <span className="text-white/20">·</span>
+              <span className="text-white/60">{mapOf(mapKey).label}</span>
               <span className="text-white/20">·</span>
               <span className="text-gold">{phaseLabel(state)}</span>
               <span className="text-white/20">·</span>
@@ -1322,8 +1512,9 @@ export default function VillagePage() {
                   Reset view
                 </button>
                 <p className="mt-3 text-[10px] leading-relaxed text-white/30">
-                  Drag to orbit or aim; scroll zooms in third person. Press V to swap
-                  views. The camera pulls in near walls and buildings.
+                  Drag to orbit while walking; while picking, move the mouse to aim through the
+                  crosshair and left-click to choose. Scroll zooms in third person. Press V to
+                  swap views. The camera pulls in near walls and buildings.
                 </p>
               </div>
             )}
@@ -1340,6 +1531,39 @@ export default function VillagePage() {
             {actionError && !picked && (
               <div className="pointer-events-auto rounded-xl border border-crimson/40 bg-crimson/10 px-4 py-2 text-[11px] text-crimson backdrop-blur">
                 {actionError}
+              </div>
+            )}
+            {state.game.phase === 'day' && dayStage === 'discussion' && (
+              <div
+                data-day-ready-panel
+                className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/60 px-2.5 py-2 backdrop-blur"
+              >
+                <span className="text-[11px] text-white/70">Council discussion</span>
+                <span className="text-[10px] text-white/35">
+                  {state.day.ready}/{state.day.ready_required} ready
+                </span>
+                {me?.is_alive ? (
+                  <>
+                    <button
+                      type="button"
+                      data-day-ready
+                      onClick={() => void markReady()}
+                      disabled={actionBusy || state.day.my_ready}
+                      className="rounded-md border border-gold/50 bg-gold/10 px-2.5 py-1 text-[10px] text-gold transition hover:brightness-110 disabled:opacity-50"
+                    >
+                      {state.day.my_ready ? 'Ready — waiting' : 'I am ready'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChatOpen(true)}
+                      className="rounded-md border border-white/12 px-2.5 py-1 text-[10px] text-white/55 transition hover:border-white/30 hover:text-white"
+                    >
+                      Speak
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-[10px] text-white/35">The dead watch in silence.</span>
+                )}
               </div>
             )}
             {activeAction && actionOptions.length > 0 && (
@@ -1376,7 +1600,9 @@ export default function VillagePage() {
                     Abstain
                   </button>
                 )}
-                {state.game.phase === 'day' && state.settings.allow_abstain && (
+                {state.game.phase === 'day' &&
+                  state.day.stage === 'vote' &&
+                  state.settings.allow_abstain && (
                   <button
                     type="button"
                     onClick={() => void runAction('vote', null)}
@@ -1387,7 +1613,9 @@ export default function VillagePage() {
                   </button>
                 )}
                 <span className="ml-1 text-[10px] text-white/35">
-                  click a glowing figure
+                  {dayStage === 'mayor'
+                    ? 'face a candidate · left-click to elect'
+                    : 'move the mouse to aim · left-click to choose'}
                 </span>
               </div>
             )}
@@ -1405,10 +1633,10 @@ export default function VillagePage() {
                         <>
                           <span className="text-gold">You are called.</span>{' '}
                           {state.night.handler === 'pair_lovers'
-                            ? 'Click the first soul, then the second, to bind them as lovers.'
+                            ? 'Turn the camera toward the first soul and left-click, then the second, to bind them as lovers.'
                             : state.night.handler === 'swap_roles'
-                              ? 'Click the soul whose fate you would take.'
-                              : 'Click a glowing figure to name your target, or abstain.'}
+                              ? 'Turn the camera toward the soul whose fate you would take, then left-click.'
+                              : 'Move the mouse to aim at a glowing figure, then left-click — or abstain.'}
                         </>
                       )
                     ) : (
@@ -1420,10 +1648,29 @@ export default function VillagePage() {
                       </>
                     )}
                   </p>
+                ) : state.game.phase === 'day' ? (
+                  <p>
+                    <span className="text-white/85">
+                      {dayStage === 'mayor'
+                        ? 'The chain is contested.'
+                        : dayStage === 'discussion'
+                          ? 'The council is speaking.'
+                          : 'The exile vote is open.'}
+                    </span>{' '}
+                    {dayStage === 'mayor'
+                      ? 'Face a candidate and left-click to cast your mayoral ballot.'
+                      : dayStage === 'discussion'
+                        ? 'Press I am ready when the table has said its piece; the ballot opens once everyone is ready.'
+                        : 'Face a soul and left-click to cast your ballot.'}
+                    {myMayorTarget && dayStage === 'mayor'
+                      ? ` Your ballot names ${myMayorTarget.username}.`
+                      : ''}
+                    {state.day.my_ready && dayStage === 'discussion' ? ' You are ready.' : ''}
+                  </p>
                 ) : (
                   <p>
-                    <span className="text-white/85">The village is seated.</span> Click a glowing
-                    figure to name your target.
+                    <span className="text-white/85">The last shot is yours.</span> Face a soul
+                    and left-click to fire.
                   </p>
                 )
               ) : (
@@ -1431,6 +1678,8 @@ export default function VillagePage() {
                   <p>
                     <span className="text-white/85">WASD / arrow keys</span> to walk,{' '}
                     <span className="text-white/85">Shift</span> to run,{' '}
+                    <span className="text-white/85">Space</span> to jump,{' '}
+                    <span className="text-white/85">C</span> to crouch,{' '}
                     <span className="text-white/85">drag</span> to look,{' '}
                     <span className="text-white/85">scroll</span> to zoom,{' '}
                     <span className="text-white/85">V</span> to switch views.
