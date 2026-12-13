@@ -9,7 +9,9 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-const TOKEN = readFileSync(join(homedir(), '.supabase-token'), 'utf8').trim()
+const TOKEN =
+  process.env.SUPABASE_TOKEN?.trim() ||
+  readFileSync(join(homedir(), '.supabase-token'), 'utf8').trim()
 const API = 'https://api.supabase.com/v1/projects/utafzpoesipnafscuvne/database/query'
 const HOST = 'a2dcb836-0023-4414-a61a-b3dbce506fc4'
 
@@ -65,14 +67,14 @@ async function expectError(sql, needle, label, uid = HOST) {
 }
 
 async function fixture(code, seats, settings = {}, night = 1) {
+  await purgeRooms(`code = '${code}'`)
   const seatSql = seats
     .map(
       (s, i) =>
-        `select ${i + 1} as seat, '${U(s.n)}'::uuid as user_id, '${s.role}' as role_key, true as is_bot, 'Bot${i + 1}' as bot_name`,
+        `select ${i + 1} as seat, '${s.uid ?? U(s.n)}'::uuid as user_id, '${s.role}' as role_key, true as is_bot, 'Bot${i + 1}' as bot_name`,
     )
     .join(' union all ')
   const res = await rows(`
-    delete from public.rooms where code = '${code}';
     with room as (
       insert into public.rooms (code, name, host_id, visibility, max_players, is_locked, status, map)
       values ('${code}', 'NF24 ${code}', '${HOST}', 'private', ${seats.length}, true, 'in_game', 'moonlit_village')
@@ -85,10 +87,15 @@ async function fixture(code, seats, settings = {}, night = 1) {
       returning id
     ), seat_rows as (
       ${seatSql}
+    ), player_rows as (
+      insert into public.game_players (game_id, user_id, role_key, seat, is_bot, bot_name, is_role_confirmed)
+      select session.id, seat_rows.user_id, seat_rows.role_key, seat_rows.seat, seat_rows.is_bot, seat_rows.bot_name, true
+      from session, seat_rows
+      returning user_id
     )
-    insert into public.game_players (game_id, user_id, role_key, seat, is_bot, bot_name, is_role_confirmed)
-    select session.id, seat_rows.user_id, seat_rows.role_key, seat_rows.seat, seat_rows.is_bot, seat_rows.bot_name, true
-    from session, seat_rows;
+    insert into public.room_members (room_id, user_id)
+    select room.id, player_rows.user_id from room, player_rows
+    where player_rows.user_id = '${HOST}'::uuid;
     select gs.id::text from public.game_sessions gs
     join public.rooms r on r.id = gs.room_id
     where r.code = '${code}' and gs.status <> 'ended'
@@ -134,7 +141,7 @@ async function firstNightScenario() {
       { n: 9, role: 'villager' },
       { n: 10, role: 'werewolf' },
     ],
-    { reveal_on_death: true, allow_abstain: true, night_rules: { hunter_night_action: true } },
+    { reveal_on_death: true, allow_abstain: true, night_rules: { hunter_night_action: true, wolf_vote_rule: 'plurality' } },
   )
 
   await rows(`select public.night_enter_step('${game}'::uuid);`)
@@ -378,7 +385,8 @@ async function settingsScenario() {
     stored?.night_rules?.white_wolf_night_mode === 'odd' &&
       stored?.night_rules?.action_timeout_seconds === 30 &&
       stored?.night_rules?.guardian_allow_repeat === true &&
-      stored?.night_rules?.wolf_tie_rule === 'seat',
+      stored?.night_rules?.wolf_tie_rule === 'seat' &&
+      stored?.night_rules?.wolf_vote_rule === 'unanimous',
     'host rules are validated, merged over the defaults and persisted',
     stored,
   )
@@ -406,6 +414,109 @@ async function settingsScenario() {
   return room
 }
 
+async function wolfUnanimityScenario() {
+  console.log('\n-- scenario: the pack must mark the same soul')
+  const game = await fixture('NF24G', [
+    { uid: HOST, role: 'werewolf' },
+    { n: 2, role: 'alpha_wolf' },
+    { n: 3, role: 'werewolf' },
+    { n: 4, role: 'villager' },
+    { n: 5, role: 'villager' },
+    { n: 6, role: 'villager' },
+    { n: 7, role: 'villager' },
+    { n: 8, role: 'villager' },
+  ])
+  await rows(`select public.night_enter_step('${game}'::uuid);`)
+
+  await as(HOST, `select public.submit_night_action('${game}', 'kill', '${U(5)}');`)
+  await as(U(2), `select public.submit_night_action('${game}', 'kill', '${U(6)}');`)
+  await as(U(3), `select public.submit_night_action('${game}', 'kill', '${U(7)}');`)
+  let s = await state(game)
+  assert(
+    s.phase === 'day' && (s.last_night_summary?.deaths ?? []).length === 0,
+    'divided wolf votes leave the village unharmed',
+    s.last_night_summary,
+  )
+  assert((s.players ?? []).every((x) => x.alive), 'every seat survives a divided hunt', s.players)
+
+  await rows(`select public.start_next_night('${game}'::uuid);`)
+  await as(HOST, `select public.submit_night_action('${game}', 'kill', '${U(5)}');`)
+  const wolfView = await as(HOST, `select public.get_game_state('NF24G') as state;`)
+  const wolfVotes = wolfView?.[0]?.state?.night?.pack_votes ?? null
+  assert(
+    Array.isArray(wolfVotes) && wolfVotes.length === 1 && wolfVotes[0].target_user_id === U(5),
+    'a wolf sees its pack votes',
+    wolfVotes,
+  )
+
+  await as(U(2), `select public.submit_night_action('${game}', 'kill', '${U(5)}');`)
+  await as(U(3), `select public.submit_night_action('${game}', 'kill', '${U(5)}');`)
+  s = await state(game)
+  const dead = (s.players ?? []).filter((x) => !x.alive).map((x) => x.seat)
+  assert(dead.length === 1 && dead[0] === 5, 'a unanimous pack hunts the agreed victim', dead)
+
+  // A cursed wolf is excluded from both sides of the tally: it cannot spoil
+  // the pact, and the remaining wolves must still agree among themselves.
+  await rows(`select public.start_next_night('${game}'::uuid);`)
+  await rows(`
+    update public.game_players set is_cursed = true
+    where game_id = '${game}' and user_id = '${U(3)}';
+  `)
+  await as(HOST, `select public.submit_night_action('${game}', 'kill', '${U(6)}');`)
+  await as(U(2), `select public.submit_night_action('${game}', 'kill', '${U(6)}');`)
+  await as(U(3), `select public.submit_night_action('${game}', 'skip', null);`)
+  s = await state(game)
+  assert(
+    (s.last_night_summary?.deaths ?? []).some((x) => x.user_id === U(6)),
+    'a cursed wolf neither blocks nor joins the unanimous hunt',
+    s.last_night_summary,
+  )
+
+  // A villager seated in a live pack call must never receive pack votes.
+  const spy = await fixture('NF24H', [
+    { n: 1, role: 'werewolf' },
+    { n: 2, role: 'werewolf' },
+    { uid: HOST, role: 'villager' },
+    { n: 4, role: 'villager' },
+    { n: 5, role: 'villager' },
+  ])
+  await rows(`select public.night_enter_step('${spy}'::uuid);`)
+  await as(U(1), `select public.submit_night_action('${spy}', 'kill', '${U(4)}');`)
+  const villagerView = await as(HOST, `select public.get_game_state('NF24H') as state;`)
+  const villagerVotes = villagerView?.[0]?.state?.night?.pack_votes ?? null
+  assert(
+    Array.isArray(villagerVotes) && villagerVotes.length === 0,
+    'villagers never see pack votes',
+    villagerVotes,
+  )
+  return [game, spy]
+}
+
+async function purgeRooms(roomWhere) {
+  const ids = await rows(`
+    select gs.id::text from public.game_sessions gs
+    join public.rooms r on r.id = gs.room_id
+    where r.${roomWhere};
+  `).catch(() => [])
+  if (ids.length > 0) {
+    const list = ids.map((r) => `'${r.id}'::uuid`).join(',')
+    for (const table of [
+      'game_actions', 'game_votes', 'game_day_ready', 'game_mayor_votes',
+      'game_messages', 'game_events', 'game_reports', 'game_players',
+    ]) {
+      await rows(`delete from public.${table} where game_id in (${list});`).catch(() => {})
+    }
+    await rows(`delete from public.game_sessions where id in (${list});`).catch(() => {})
+  }
+  await rows(`delete from public.room_members where room_id in (select id from public.rooms where ${roomWhere});`).catch(() => {})
+  await rows(`delete from public.room_secrets where room_id in (select id from public.rooms where ${roomWhere});`).catch(() => {})
+  await rows(`delete from public.rooms where ${roomWhere};`).catch(() => {})
+}
+
+async function cleanup() {
+  await purgeRooms(`code like 'NF24%'`)
+}
+
 const created = []
 try {
   const a = await firstNightScenario()
@@ -413,12 +524,13 @@ try {
   const c = await missingRolesScenario()
   const d = await timeoutScenario()
   await settingsScenario()
-  created.push(a, b, c, d)
+  const e = await wolfUnanimityScenario()
+  created.push(a, b, c, d, ...e)
   console.log(`\n${passed} passed, ${failed} failed`)
 } catch (err) {
   failed += 1
   console.error('SUITE ERROR', err.message)
 } finally {
-  await rows(`delete from public.rooms where code like 'NF24%';`).catch(() => {})
+  await cleanup()
 }
 if (failed > 0) process.exit(1)
