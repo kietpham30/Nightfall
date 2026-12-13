@@ -1,19 +1,10 @@
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
-import {
-  BUSHES,
-  COTTAGES,
-  FENCE_POSTS,
-  LANTERNS,
-  PATHS,
-  ROCKS,
-  TREES,
-  WELL,
-  createRandom,
-  seatSpot,
-} from './layout'
+import { LANTERNS, createRandom, seatSpot } from './layout'
+import { OuterDistrict } from './OuterDistrict'
+import { VillageMap } from './VillageMap'
 
 const STOOL_PATH = '/models/stool.glb'
 
@@ -44,7 +35,6 @@ const DAY = {
   ground: '#39473c',
   plaza: '#4d4032',
   ring: '#595243',
-  path: '#5c5547',
 }
 
 const NIGHT = {
@@ -53,7 +43,7 @@ const NIGHT = {
   skyBottom: '#0d1522',
   fog: '#060a13',
   fogNear: 18,
-  fogFar: 70,
+  fogFar: 92,
   ambient: '#8fa3d6',
   ambientI: 0.42,
   hemiSky: '#2c3a5e',
@@ -74,7 +64,6 @@ const NIGHT = {
   ground: '#1b2721',
   plaza: '#2a2118',
   ring: '#342e24',
-  path: '#3a352c',
 }
 
 const DAY_TOP = new THREE.Color(DAY.skyTop)
@@ -101,19 +90,15 @@ const DAY_PLAZA = new THREE.Color(DAY.plaza)
 const NIGHT_PLAZA = new THREE.Color(NIGHT.plaza)
 const DAY_RING = new THREE.Color(DAY.ring)
 const NIGHT_RING = new THREE.Color(NIGHT.ring)
-const DAY_PATH = new THREE.Color(DAY.path)
-const NIGHT_PATH = new THREE.Color(NIGHT.path)
 
 function Ground({
   groundMaterial,
   plazaMaterial,
   ringMaterial,
-  pathMaterial,
 }: {
   groundMaterial: THREE.MeshStandardMaterial
   plazaMaterial: THREE.MeshStandardMaterial
   ringMaterial: THREE.MeshStandardMaterial
-  pathMaterial: THREE.MeshStandardMaterial
 }) {
   return (
     <group>
@@ -141,21 +126,6 @@ function Ground({
       >
         <ringGeometry args={[7.2, 8.7, 48]} />
       </mesh>
-      {PATHS.map((path, index) => {
-        const middle = (path.from + path.to) / 2
-        return (
-          <group key={index} rotation={[0, path.angle, 0]}>
-            <mesh
-              rotation={[-Math.PI / 2, 0, 0]}
-              position={[0, 0.012, middle]}
-              receiveShadow
-              material={pathMaterial}
-            >
-              <planeGeometry args={[2.1, path.to - path.from]} />
-            </mesh>
-          </group>
-        )
-      })}
     </group>
   )
 }
@@ -318,10 +288,10 @@ function Moon({ materialRef, glowRef }: {
 function Fireflies({ materialRef }: { materialRef: RefObject<THREE.PointsMaterial | null> }) {
   const positions = useMemo(() => {
     const random = createRandom(512)
-    const data = new Float32Array(90 * 3)
-    for (let index = 0; index < 90; index += 1) {
+    const data = new Float32Array(130 * 3)
+    for (let index = 0; index < 130; index += 1) {
       const angle = random() * Math.PI * 2
-      const radius = 4 + random() * 16
+      const radius = 4 + random() * 26
       data[index * 3] = Math.sin(angle) * radius
       data[index * 3 + 1] = 0.5 + random() * 2.1
       data[index * 3 + 2] = Math.cos(angle) * radius
@@ -430,48 +400,6 @@ function Campfire() {
   )
 }
 
-function Cottage({
-  x,
-  z,
-  yaw,
-  windowMaterial,
-}: {
-  x: number
-  z: number
-  yaw: number
-  windowMaterial: THREE.MeshStandardMaterial
-}) {
-  return (
-    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
-      <mesh position={[0, 1.2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[4, 2.4, 3.4]} />
-        <meshStandardMaterial color="#2b2620" flatShading roughness={1} />
-      </mesh>
-      <mesh position={[0, 3.15, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
-        <coneGeometry args={[3.1, 1.6, 4]} />
-        <meshStandardMaterial color="#3b2d24" flatShading roughness={1} />
-      </mesh>
-      <mesh position={[1.15, 3.35, -0.7]} castShadow>
-        <boxGeometry args={[0.5, 1.3, 0.5]} />
-        <meshStandardMaterial color="#3a322a" flatShading roughness={1} />
-      </mesh>
-      <mesh position={[0, 0.78, 1.72]}>
-        <planeGeometry args={[0.95, 1.56]} />
-        <meshStandardMaterial color="#120f0c" roughness={1} />
-      </mesh>
-      {[-1.15, 1.15].map((offset) => (
-        <mesh key={offset} position={[offset, 1.62, 1.72]} material={windowMaterial}>
-          <planeGeometry args={[0.56, 0.56]} />
-        </mesh>
-      ))}
-      <mesh position={[0, 0.06, 1.82]} receiveShadow>
-        <boxGeometry args={[1.4, 0.12, 0.5]} />
-        <meshStandardMaterial color="#3b352c" roughness={1} />
-      </mesh>
-    </group>
-  )
-}
-
 function Lanterns({ bulbMaterial, lightA, lightB }: {
   bulbMaterial: THREE.MeshStandardMaterial
   lightA: RefObject<THREE.PointLight | null>
@@ -518,31 +446,6 @@ function Lanterns({ bulbMaterial, lightA, lightB }: {
   )
 }
 
-function Well() {
-  return (
-    <group position={[WELL.x, 0, WELL.z]}>
-      <mesh position={[0, 0.45, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[1, 1.08, 0.9, 12]} />
-        <meshStandardMaterial color="#4b5158" flatShading roughness={1} />
-      </mesh>
-      <mesh position={[0, 0.91, 0]}>
-        <cylinderGeometry args={[0.72, 0.72, 0.08, 12]} />
-        <meshStandardMaterial color="#06080b" />
-      </mesh>
-      {[-0.85, 0.85].map((offset) => (
-        <mesh key={offset} position={[offset, 1.4, 0]} castShadow>
-          <boxGeometry args={[0.14, 1.2, 0.14]} />
-          <meshStandardMaterial color="#33281f" flatShading />
-        </mesh>
-      ))}
-      <mesh position={[0, 2.1, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
-        <coneGeometry args={[1.3, 0.7, 4]} />
-        <meshStandardMaterial color="#3b2d24" flatShading />
-      </mesh>
-    </group>
-  )
-}
-
 function Stools({ count }: { count: number }) {
   const { scene } = useGLTF(STOOL_PATH)
   const stools = useMemo(() => {
@@ -568,182 +471,6 @@ function Stools({ count }: { count: number }) {
           position={[stool.spot.x, 0, stool.spot.z]}
           rotation={[0, stool.spot.yaw, 0]}
         />
-      ))}
-    </group>
-  )
-}
-
-function Forest() {
-  const trunks = useRef<THREE.InstancedMesh>(null)
-  const crownsLow = useRef<THREE.InstancedMesh>(null)
-  const crownsHigh = useRef<THREE.InstancedMesh>(null)
-
-  useLayoutEffect(() => {
-    const dummy = new THREE.Object3D()
-    TREES.forEach((tree, index) => {
-      dummy.position.set(tree.x, 0.6 * tree.scale, tree.z)
-      dummy.rotation.set(0, tree.rotation, 0)
-      dummy.scale.setScalar(tree.scale)
-      dummy.updateMatrix()
-      trunks.current?.setMatrixAt(index, dummy.matrix)
-
-      dummy.position.set(tree.x, 1.9 * tree.scale, tree.z)
-      dummy.updateMatrix()
-      crownsLow.current?.setMatrixAt(index, dummy.matrix)
-
-      dummy.position.set(tree.x, 2.75 * tree.scale, tree.z)
-      dummy.scale.setScalar(tree.scale * 0.92)
-      dummy.updateMatrix()
-      crownsHigh.current?.setMatrixAt(index, dummy.matrix)
-    })
-    for (const mesh of [trunks.current, crownsLow.current, crownsHigh.current]) {
-      if (!mesh) continue
-      mesh.instanceMatrix.needsUpdate = true
-      mesh.computeBoundingSphere()
-    }
-  }, [])
-
-  return (
-    <group>
-      <instancedMesh ref={trunks} args={[undefined, undefined, TREES.length]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.18, 0.26, 1.2, 6]} />
-        <meshStandardMaterial color="#241a12" flatShading />
-      </instancedMesh>
-      <instancedMesh ref={crownsLow} args={[undefined, undefined, TREES.length]} castShadow>
-        <coneGeometry args={[1.08, 1.8, 7]} />
-        <meshStandardMaterial color="#16281d" flatShading roughness={1} />
-      </instancedMesh>
-      <instancedMesh ref={crownsHigh} args={[undefined, undefined, TREES.length]} castShadow>
-        <coneGeometry args={[0.74, 1.25, 7]} />
-        <meshStandardMaterial color="#1b3124" flatShading roughness={1} />
-      </instancedMesh>
-    </group>
-  )
-}
-
-function Fence() {
-  const posts = useRef<THREE.InstancedMesh>(null)
-  const rails = useRef<THREE.InstancedMesh>(null)
-  useLayoutEffect(() => {
-    const dummy = new THREE.Object3D()
-    FENCE_POSTS.forEach((post, index) => {
-      dummy.position.set(post.x, post.height / 2, post.z)
-      dummy.rotation.set(0, post.yaw, 0)
-      dummy.scale.set(1, post.height, 1)
-      dummy.updateMatrix()
-      posts.current?.setMatrixAt(index, dummy.matrix)
-
-      const next = FENCE_POSTS[(index + 1) % FENCE_POSTS.length]
-      const dx = next.x - post.x
-      const dz = next.z - post.z
-      const length = Math.hypot(dx, dz)
-      dummy.position.set(post.x + dx / 2, 0.62, post.z + dz / 2)
-      dummy.rotation.set(0, Math.atan2(dx, dz), 0)
-      dummy.scale.set(1, 1, length / 1.2)
-      dummy.updateMatrix()
-      rails.current?.setMatrixAt(index, dummy.matrix)
-    })
-    if (posts.current) {
-      posts.current.instanceMatrix.needsUpdate = true
-      posts.current.computeBoundingSphere()
-    }
-    if (rails.current) {
-      rails.current.instanceMatrix.needsUpdate = true
-      rails.current.computeBoundingSphere()
-    }
-  }, [])
-  return (
-    <group>
-      <instancedMesh ref={posts} args={[undefined, undefined, FENCE_POSTS.length]} castShadow>
-        <boxGeometry args={[0.13, 1, 0.13]} />
-        <meshStandardMaterial color="#332a20" flatShading roughness={1} />
-      </instancedMesh>
-      <instancedMesh ref={rails} args={[undefined, undefined, FENCE_POSTS.length]} castShadow>
-        <boxGeometry args={[0.07, 0.09, 1.2]} />
-        <meshStandardMaterial color="#2e251c" flatShading roughness={1} />
-      </instancedMesh>
-    </group>
-  )
-}
-
-function Undergrowth() {
-  const bushes = useRef<THREE.InstancedMesh>(null)
-  const rocks = useRef<THREE.InstancedMesh>(null)
-  useLayoutEffect(() => {
-    const dummy = new THREE.Object3D()
-    BUSHES.forEach((bush, index) => {
-      dummy.position.set(bush.x, 0.22 * bush.scale, bush.z)
-      dummy.rotation.set(0, bush.rotation, 0)
-      dummy.scale.setScalar(bush.scale)
-      dummy.updateMatrix()
-      bushes.current?.setMatrixAt(index, dummy.matrix)
-    })
-    ROCKS.forEach((rock, index) => {
-      dummy.position.set(rock.x, 0.16 * rock.scale, rock.z)
-      dummy.rotation.set(0, rock.rotation, 0)
-      dummy.scale.setScalar(rock.scale)
-      dummy.updateMatrix()
-      rocks.current?.setMatrixAt(index, dummy.matrix)
-    })
-    if (bushes.current) {
-      bushes.current.instanceMatrix.needsUpdate = true
-      bushes.current.computeBoundingSphere()
-    }
-    if (rocks.current) {
-      rocks.current.instanceMatrix.needsUpdate = true
-      rocks.current.computeBoundingSphere()
-    }
-  }, [])
-  return (
-    <group>
-      <instancedMesh ref={bushes} args={[undefined, undefined, BUSHES.length]} castShadow>
-        <dodecahedronGeometry args={[0.55, 0]} />
-        <meshStandardMaterial color="#1d2f22" flatShading roughness={1} />
-      </instancedMesh>
-      <instancedMesh ref={rocks} args={[undefined, undefined, ROCKS.length]} castShadow receiveShadow>
-        <dodecahedronGeometry args={[0.42, 0]} />
-        <meshStandardMaterial color="#3b3f42" flatShading roughness={1} />
-      </instancedMesh>
-    </group>
-  )
-}
-
-function Props() {
-  const barrels = useMemo(
-    () =>
-      COTTAGES.flatMap((cottage) => {
-        const base = Math.atan2(cottage.x, cottage.z)
-        return [-0.2, 0.2].map((offset) => {
-          const angle = base + offset
-          return {
-            x: Math.sin(angle) * 15.6,
-            z: Math.cos(angle) * 15.6,
-            rotation: angle,
-          }
-        })
-      }),
-    [],
-  )
-
-  return (
-    <group>
-      {barrels.map((barrel, index) => (
-        <group
-          key={index}
-          position={[barrel.x, 0, barrel.z]}
-          rotation={[0, barrel.rotation, 0]}
-        >
-          <mesh position={[0, 0.36, 0]} castShadow receiveShadow>
-            <cylinderGeometry args={[0.3, 0.34, 0.72, 9]} />
-            <meshStandardMaterial color="#4a3523" flatShading roughness={1} />
-          </mesh>
-          {[0.2, 0.52].map((height) => (
-            <mesh key={height} position={[0, height, 0]}>
-              <cylinderGeometry args={[0.325, 0.325, 0.05, 9]} />
-              <meshStandardMaterial color="#2b2b2d" flatShading metalness={0.4} roughness={0.7} />
-            </mesh>
-          ))}
-        </group>
       ))}
     </group>
   )
@@ -838,7 +565,6 @@ export function VillageEnvironment({
       ground: make(DAY.ground),
       plaza: make(DAY.plaza),
       ring: make(DAY.ring),
-      path: make(DAY.path),
     }
   }, [])
 
@@ -907,7 +633,6 @@ export function VillageEnvironment({
     terrainMaterials.ground.color.lerpColors(DAY_GROUND, NIGHT_GROUND, m)
     terrainMaterials.plaza.color.lerpColors(DAY_PLAZA, NIGHT_PLAZA, m)
     terrainMaterials.ring.color.lerpColors(DAY_RING, NIGHT_RING, m)
-    terrainMaterials.path.color.lerpColors(DAY_PATH, NIGHT_PATH, m)
 
     if (import.meta.env.DEV) {
       ;(window as unknown as { __villageMix?: number }).__villageMix = m
@@ -938,11 +663,11 @@ export function VillageEnvironment({
         shadow-mapSize-width={highQuality ? 2048 : 1024}
         shadow-mapSize-height={highQuality ? 2048 : 1024}
         shadow-camera-near={1}
-        shadow-camera-far={80}
-        shadow-camera-left={-34}
-        shadow-camera-right={34}
-        shadow-camera-top={34}
-        shadow-camera-bottom={-34}
+        shadow-camera-far={100}
+        shadow-camera-left={-44}
+        shadow-camera-right={44}
+        shadow-camera-top={44}
+        shadow-camera-bottom={-44}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
       />
@@ -951,19 +676,16 @@ export function VillageEnvironment({
         groundMaterial={terrainMaterials.ground}
         plazaMaterial={terrainMaterials.plaza}
         ringMaterial={terrainMaterials.ring}
-        pathMaterial={terrainMaterials.path}
       />
       <Campfire />
-      {COTTAGES.map((cottage, index) => (
-        <Cottage key={index} {...cottage} windowMaterial={windowMaterial} />
-      ))}
+      <VillageMap windowMaterial={windowMaterial} />
+      <OuterDistrict
+        pathMaterial={terrainMaterials.ring}
+        bulbMaterial={bulbMaterial}
+        windowMaterial={windowMaterial}
+      />
       <Lanterns bulbMaterial={bulbMaterial} lightA={lanternA} lightB={lanternB} />
       <Stools count={seatCount} />
-      <Well />
-      <Forest />
-      <Fence />
-      <Undergrowth />
-      <Props />
     </>
   )
 }

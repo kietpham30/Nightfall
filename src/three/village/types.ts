@@ -25,9 +25,12 @@ export type VillagePositions = Record<string, VillagePosition>
 
 export type VillagePhase = 'role_reveal' | 'night' | 'day' | 'hunter' | 'ended'
 
+export type CameraMode = 'third' | 'first'
+
 export type CameraSettings = {
   sensitivity: number
   invertY: boolean
+  mode: CameraMode
 }
 
 export type VillageCinematicKind = 'vision' | 'ward' | 'potion' | 'hunt' | 'shot' | 'bond'

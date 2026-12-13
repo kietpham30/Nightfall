@@ -26,7 +26,7 @@ function Turntable({ children }: { children: ReactNode }) {
   return <group ref={group}>{children}</group>
 }
 
-export function AppearancePicker() {
+export function AppearancePicker({ onSaved }: { onSaved?: (choice: CharacterChoice) => void }) {
   const user = useAuthStore((state) => state.user)
   const profile = useAuthStore((state) => state.profile)
   const loadProfile = useAuthStore((state) => state.loadProfile)
@@ -54,6 +54,7 @@ export function AppearancePicker() {
     try {
       await setCharacter(kind)
       await loadProfile()
+      onSaved?.(kind)
     } catch (err) {
       setSelected(previous)
       setError(mapProgressError(err))
@@ -66,7 +67,7 @@ export function AppearancePicker() {
     <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
       <h2 className="font-display text-lg text-gold">Your appearance</h2>
       <p className="mt-1 text-[11px] leading-relaxed text-white/40">
-        Chosen before the match. Everyone sees this shape — never your role.
+        The body you wear in the village. Everyone sees this shape — never your role.
       </p>
 
       <div className="relative mt-4 h-40 overflow-hidden rounded-xl border border-white/8 bg-[radial-gradient(circle_at_50%_28%,rgba(216,179,106,0.16),rgba(5,8,17,0.92))]">

@@ -1,6 +1,6 @@
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import {
   CHARACTER_MODELS,
@@ -24,6 +24,10 @@ const RUN_SPEED = 7.4
 const BROADCAST_INTERVAL = 0.16
 const SIT_AFTER = 3
 const STOOL_RANGE = 1.05
+const FIRST_PITCH_MIN = -1.05
+const FIRST_PITCH_MAX = 1.05
+const STAND_EYE = 0.92
+const SEAT_EYE = 0.7
 
 // Each rig parks the pelvis at a different height in its Sit clip; sink the
 // model so the hips meet the stool seat (~0.51 m) and feet stay near the floor.
@@ -57,6 +61,11 @@ type AvatarProps = {
   onCinematicDone?: () => void
   onMove?: (x: number, z: number, yaw: number) => void
   wolfForm?: boolean
+  locked?: boolean
+  selectable?: boolean
+  selected?: boolean
+  pointing?: boolean
+  onSelect?: () => void
 }
 
 export function Avatar({
@@ -72,6 +81,11 @@ export function Avatar({
   onCinematicDone,
   onMove,
   wolfForm = false,
+  locked = false,
+  selectable = false,
+  selected = false,
+  pointing = false,
+  onSelect,
 }: AvatarProps) {
   const group = useRef<THREE.Group>(null)
   const body = useRef<THREE.Group>(null)
@@ -93,6 +107,8 @@ export function Avatar({
   const cameraRig = useRef({
     yaw: spawn.yaw + Math.PI,
     pitch: 0.6,
+    firstPitch: 0.06,
+    eyeY: 1.7,
     distance: 10.5,
     effective: 10.5,
     drag: false,
@@ -110,6 +126,15 @@ export function Avatar({
   const cineFocus = useMemo(() => new THREE.Vector3(), [])
   const cineLook = useMemo(() => new THREE.Vector3(), [])
   const { gl, camera, clock, scene } = useThree()
+  const [hovered, setHovered] = useState(false)
+
+  useEffect(() => {
+    if (!hovered) return
+    document.body.style.cursor = 'pointer'
+    return () => {
+      document.body.style.cursor = ''
+    }
+  }, [hovered])
 
   const character = useMemo(
     () => characterLookFor(player.user_id, player.character),
@@ -183,17 +208,26 @@ export function Avatar({
       const sensitivity = cameraSettings.sensitivity
       rig.yaw -= dx * 0.0042 * sensitivity
       const vertical = cameraSettings.invertY ? -dy : dy
-      rig.pitch = THREE.MathUtils.clamp(
-        rig.pitch + vertical * 0.003 * sensitivity,
-        CAMERA_LIMITS.minPitch,
-        CAMERA_LIMITS.maxPitch,
-      )
+      if (cameraSettings.mode === 'first') {
+        rig.firstPitch = THREE.MathUtils.clamp(
+          rig.firstPitch + vertical * 0.003 * sensitivity,
+          FIRST_PITCH_MIN,
+          FIRST_PITCH_MAX,
+        )
+      } else {
+        rig.pitch = THREE.MathUtils.clamp(
+          rig.pitch + vertical * 0.003 * sensitivity,
+          CAMERA_LIMITS.minPitch,
+          CAMERA_LIMITS.maxPitch,
+        )
+      }
     }
     const up = () => {
       rig.drag = false
     }
     const wheel = (event: WheelEvent) => {
       event.preventDefault()
+      if (cameraSettings.mode === 'first') return
       rig.distance = THREE.MathUtils.clamp(
         rig.distance + event.deltaY * 0.012,
         CAMERA_LIMITS.minDistance,
@@ -210,7 +244,29 @@ export function Avatar({
       window.removeEventListener('pointerup', up)
       element.removeEventListener('wheel', wheel)
     }
-  }, [isLocal, gl, cameraSettings.sensitivity, cameraSettings.invertY])
+  }, [
+    isLocal,
+    gl,
+    cameraSettings.sensitivity,
+    cameraSettings.invertY,
+    cameraSettings.mode,
+  ])
+
+  useEffect(() => {
+    if (!isLocal) return
+    const rig = cameraRig.current
+    if (cameraSettings.mode === 'first') {
+      rig.yaw = (group.current?.rotation.y ?? spawn.yaw) + Math.PI
+      rig.firstPitch = 0.06
+      rig.eyeY = model.height * STAND_EYE
+    } else {
+      rig.pitch = THREE.MathUtils.clamp(
+        rig.pitch,
+        CAMERA_LIMITS.minPitch,
+        CAMERA_LIMITS.maxPitch,
+      )
+    }
+  }, [cameraSettings.mode, isLocal, spawn.yaw, model.height])
 
   useEffect(() => {
     if (!isLocal || cameraResetAt === 0) return
@@ -218,8 +274,10 @@ export function Avatar({
     const node = group.current
     rig.yaw = (node?.rotation.y ?? spawn.yaw) + Math.PI
     rig.pitch = 0.6
+    rig.firstPitch = 0.06
+    rig.eyeY = model.height * STAND_EYE
     rig.distance = 10.5
-  }, [cameraResetAt, isLocal, spawn.yaw])
+  }, [cameraResetAt, isLocal, spawn.yaw, model.height])
 
   useEffect(() => {
     if (!isLocal) return
@@ -255,7 +313,8 @@ export function Avatar({
     let running = false
 
     if (isLocal) {
-      const pressed: Record<string, boolean> = cine.current.active ? {} : keys.current
+      const pressed: Record<string, boolean> =
+        cine.current.active || locked ? {} : keys.current
       const inputX =
         (pressed.d || pressed.arrowright ? 1 : 0) - (pressed.a || pressed.arrowleft ? 1 : 0)
       const inputZ =
@@ -282,6 +341,13 @@ export function Avatar({
         node.rotation.y = dampAngle(node.rotation.y, Math.atan2(dx, dz), 12, delta)
       }
 
+      if (locked) {
+        const settle = 1 - Math.pow(0.002, delta)
+        node.position.x += (spawn.x - node.position.x) * settle
+        node.position.z += (spawn.z - node.position.z) * settle
+        node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 10, delta)
+      }
+
       const cameraTarget = state.camera
       const rigState = cameraRig.current
       const horizontal = Math.cos(rigState.pitch) * rigState.distance
@@ -305,6 +371,9 @@ export function Avatar({
       )
       cameraGoal.y = Math.max(0.55, cameraGoal.y)
       const take = cine.current
+      const firstPerson =
+        cameraSettings.mode === 'first' && !take.active && player.is_alive
+      if (body.current) body.current.visible = !firstPerson
       const persp = cameraTarget as THREE.PerspectiveCamera
       if (take.active) {
         const t = elapsed - take.startedAt
@@ -344,6 +413,18 @@ export function Avatar({
           persp.updateProjectionMatrix()
           cameraTarget.lookAt(cineLook)
         }
+      } else if (firstPerson) {
+        const seatedNow = locked || (!moving && idleTime.current >= SIT_AFTER)
+        const targetEye = model.height * (seatedNow ? SEAT_EYE : STAND_EYE)
+        rigState.eyeY += (targetEye - rigState.eyeY) * (1 - Math.exp(-8 * delta))
+        const cosPitch = Math.cos(rigState.firstPitch)
+        cameraTarget.position.set(node.position.x, rigState.eyeY, node.position.z)
+        focusPoint.set(
+          node.position.x - Math.sin(rigState.yaw) * cosPitch * 8,
+          rigState.eyeY - Math.sin(rigState.firstPitch) * 8,
+          node.position.z - Math.cos(rigState.yaw) * cosPitch * 8,
+        )
+        rigState.effective = 0
       } else if (firstFrame.current) {
         cameraTarget.position.copy(cameraGoal)
         firstFrame.current = false
@@ -352,7 +433,7 @@ export function Avatar({
       }
       if (!take.active) cameraTarget.lookAt(focusPoint)
 
-      if (onMove) {
+      if (onMove && !locked) {
         sendClock.current += delta
         const interval = moving ? BROADCAST_INTERVAL : 1.2
         if (sendClock.current >= interval) {
@@ -360,6 +441,11 @@ export function Avatar({
           onMove(node.position.x, node.position.z, node.rotation.y)
         }
       }
+    } else if (locked) {
+      const settle = 1 - Math.pow(0.002, delta)
+      node.position.x += (spawn.x - node.position.x) * settle
+      node.position.z += (spawn.z - node.position.z) * settle
+      node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 10, delta)
     } else {
       const dx = target.current.x - node.position.x
       const dz = target.current.z - node.position.z
@@ -375,10 +461,11 @@ export function Avatar({
     if (!alive && deathAt.current === 0) deathAt.current = elapsed
     if (alive) deathAt.current = 0
     const deadFor = !alive && deathAt.current ? elapsed - deathAt.current : 0
-    const seated = alive && !moving && idleTime.current > SIT_AFTER
+    const seated =
+      alive && !cine.current.active && (locked || (!moving && idleTime.current > SIT_AFTER))
     const nearSeat =
       Math.hypot(node.position.x - spawn.x, node.position.z - spawn.z) < STOOL_RANGE
-    const onStool = seated && nearSeat && !wolfForm
+    const onStool = seated && !wolfForm && (locked || nearSeat)
     if (onStool) node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 6, delta)
     const lift = onStool ? SEAT_LIFT[kind] : 0
     if (body.current) {
@@ -388,7 +475,9 @@ export function Avatar({
     const action: CharacterAction = !alive
       ? 'death'
       : seated
-        ? 'sit'
+        ? pointing
+          ? 'point'
+          : 'sit'
         : moving
           ? running
             ? 'run'
@@ -407,11 +496,27 @@ export function Avatar({
     if (import.meta.env.DEV) {
       const debug = window as unknown as Record<string, unknown>
       debug.__villageScene = scene
+      const avatars = (debug.__villageAvatars ??= {}) as Record<
+        string,
+        { x: number; z: number; sx: number; sy: number }
+      >
+      const projected = new THREE.Vector3(node.position.x, 1, node.position.z).project(
+        state.camera,
+      )
+      avatars[player.user_id] = {
+        x: Number(node.position.x.toFixed(2)),
+        z: Number(node.position.z.toFixed(2)),
+        sx: Math.round((projected.x * 0.5 + 0.5) * window.innerWidth),
+        sy: Math.round((-projected.y * 0.5 + 0.5) * window.innerHeight),
+      }
       if (isLocal) {
         debug.__villagePos = { x: node.position.x, z: node.position.z }
         debug.__villageCam = {
           yaw: cameraRig.current.yaw,
           pitch: cameraRig.current.pitch,
+          firstPitch: cameraRig.current.firstPitch,
+          eyeY: cameraRig.current.eyeY,
+          mode: cameraSettings.mode,
           distance: cameraRig.current.distance,
           effective: cameraRig.current.effective,
         }
@@ -424,6 +529,9 @@ export function Avatar({
           dead: !alive,
           action,
           model: kind,
+          locked,
+          pickable: selectable,
+          pointing,
         }
         debug.__villageCine = {
           active: cine.current.active,
@@ -514,11 +622,41 @@ export function Avatar({
         </mesh>
       )}
 
+      {selectable && (
+        <>
+          <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.62, 0.7, 40]} />
+            <meshBasicMaterial
+              color={selected || hovered ? '#ffd98a' : '#e9e1cf'}
+              transparent
+              opacity={selected || hovered ? 0.95 : 0.32}
+              depthWrite={false}
+            />
+          </mesh>
+          <mesh
+            position={[0, 1, 0]}
+            onClick={(event) => {
+              event.stopPropagation()
+              onSelect?.()
+            }}
+            onPointerOver={(event) => {
+              event.stopPropagation()
+              setHovered(true)
+            }}
+            onPointerOut={() => setHovered(false)}
+          >
+            <cylinderGeometry args={[0.45, 0.45, 2, 10]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+        </>
+      )}
+
       {isLocal && cinematic && (
         <RoleCinematicFx active kind={cinematic.kind} color={cinematic.color} />
       )}
 
       <group ref={label}>
+        {!(isLocal && cameraSettings.mode === 'first' && player.is_alive) && (
         <Html
           position={[0, model.nameY, 0]}
           center
@@ -561,6 +699,7 @@ export function Avatar({
           )}
         </div>
         </Html>
+        )}
       </group>
     </group>
   )

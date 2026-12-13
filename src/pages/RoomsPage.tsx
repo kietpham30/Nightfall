@@ -24,10 +24,10 @@ export function RoomsPage() {
   const [joining, setJoining] = useState(false)
   const [joinError, setJoinError] = useState<string | null>(null)
 
-  const [showCreate, setShowCreate] = useState(false)
+  const [showCreate, setShowCreate] = useState(true)
   const [name, setName] = useState('')
   const [visibility, setVisibility] = useState<'private' | 'public'>('private')
-  const [maxPlayers, setMaxPlayers] = useState(12)
+  const [maxPlayers, setMaxPlayers] = useState(20)
   const [createPassword, setCreatePassword] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -195,10 +195,10 @@ export function RoomsPage() {
                     label="Player capacity"
                     type="number"
                     min={4}
-                    max={24}
+                    max={20}
                     value={maxPlayers}
                     onChange={(e) => setMaxPlayers(Number(e.target.value))}
-                    hint="4–24 players"
+                    hint="4–20 players"
                   />
                   {visibility === 'private' && (
                     <Input

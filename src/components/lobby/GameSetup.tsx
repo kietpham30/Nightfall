@@ -95,7 +95,7 @@ export function GameSetup({
       const current = prev[key] ?? 0
       const next = Math.max(0, current + delta)
       if (role.unique && next > 1) return prev
-      if (delta > 0 && fromCounts(prev).length + 1 > 24) return prev
+      if (delta > 0 && fromCounts(prev).length + 1 > 20) return prev
       const copy = { ...prev }
       if (next === 0) delete copy[key]
       else copy[key] = next
@@ -253,7 +253,7 @@ export function GameSetup({
                           type="button"
                           aria-label={`Add ${role.name}`}
                           onClick={() => change(role.key, 1)}
-                          disabled={role.unique ? n >= 1 : stats.size >= 24}
+                          disabled={role.unique ? n >= 1 : stats.size >= 20}
                           className="h-5 w-5 rounded border border-white/10 text-[11px] text-white/50 transition hover:border-white/30 hover:text-white disabled:opacity-25"
                         >
                           +

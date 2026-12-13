@@ -98,7 +98,7 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
     const clipMap = new Map<string, THREE.AnimationClip>()
     for (const clip of animations) clipMap.set(clip.name, clip)
     const actionMap = new Map<CharacterAction, THREE.AnimationAction>()
-    const wanted: CharacterAction[] = ['idle', 'walk', 'run', 'sit', 'sitTalk', 'death']
+    const wanted: CharacterAction[] = ['idle', 'walk', 'run', 'sit', 'sitTalk', 'point', 'death']
     for (const action of wanted) {
       const clip = clipMap.get(clipFor(action))
       if (clip) actionMap.set(action, activeMixer.clipAction(clip))
@@ -115,7 +115,7 @@ export function GltfCharacter({ kind, hue, state, hidden }: Props) {
       const previous = current.current ? actions.get(current.current) : null
       if (next) {
         next.reset()
-        if (wanted === 'death') {
+        if (wanted === 'death' || wanted === 'point') {
           next.setLoop(THREE.LoopOnce, 1)
           next.clampWhenFinished = true
         } else {

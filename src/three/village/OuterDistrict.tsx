@@ -1,0 +1,641 @@
+import { useMemo } from 'react'
+import * as THREE from 'three'
+import {
+  ALLEYS,
+  ALLEY_BARRELS,
+  ALLEY_CRATES,
+  ALLEY_FENCES,
+  BACK_FENCES,
+  BUSHES,
+  COTTAGES,
+  DEAD_TREE,
+  DIVIDER_FENCE,
+  DIVIDER_FENCES,
+  FORGE,
+  GATE_ANGLES,
+  GATE_PATH,
+  GRAVES,
+  HUTS,
+  LUMBER,
+  MARKET_BARRELS,
+  MARKET_CRATES,
+  OUTER_LANTERNS,
+  POND,
+  POND_BOAT,
+  POND_JETTY,
+  RING_LANE,
+  SECRET_PASSAGES,
+  SHRINE,
+  SHRINE_BENCH,
+  SHRINE_BUSHES,
+  STALLS,
+  TREES,
+  districtPolar,
+  type FenceSpec,
+  type HutSpec,
+} from './district'
+
+const flat = (color: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, flatShading: true, ...extra })
+
+const WOOD = flat('#6b4d31')
+const WOOD_DARK = flat('#3a2b1f')
+const STONE = flat('#6f6a61')
+const STONE_DARK = flat('#4b4842')
+const PLASTER = flat('#b3a086', { side: THREE.DoubleSide })
+const TIMBER = flat('#5c422a', { side: THREE.DoubleSide })
+const THATCH = flat('#8a6a3f')
+const SHINGLE = flat('#4b392a')
+const LEAF = flat('#39502f')
+const LEAF_DARK = flat('#2b3d24')
+const CLOTH = [
+  flat('#8f3a33', { side: THREE.DoubleSide, flatShading: false }),
+  flat('#3f5d7a', { side: THREE.DoubleSide, flatShading: false }),
+  flat('#bfa66c', { side: THREE.DoubleSide, flatShading: false }),
+]
+const WATER = new THREE.MeshStandardMaterial({
+  color: '#203647',
+  roughness: 0.18,
+  metalness: 0.15,
+  transparent: true,
+  opacity: 0.92,
+})
+
+const HUT = { w: 4.4, d: 3.4, h: 2.25, rise: 1.35 }
+const ROOF_SLOPE = Math.atan2(HUT.rise, HUT.d / 2 + 0.35)
+const ROOF_LEN = Math.hypot(HUT.d / 2 + 0.35, HUT.rise) + 0.45
+
+const GABLE_SHAPE = (() => {
+  const shape = new THREE.Shape()
+  shape.moveTo(-(HUT.d / 2 + 0.05), 0)
+  shape.lineTo(HUT.d / 2 + 0.05, 0)
+  shape.lineTo(0, HUT.rise)
+  shape.closePath()
+  return shape
+})()
+
+function Hut({ spec, windowMaterial }: { spec: HutSpec; windowMaterial: THREE.Material }) {
+  const wall = spec.wall === 'plaster' ? PLASTER : TIMBER
+  const roof = spec.roof === 'shingle' ? SHINGLE : THATCH
+  return (
+    <group position={[spec.x, 0, spec.z]} rotation={[0, spec.yaw, 0]}>
+      <mesh position={[0, 0.2, 0]} castShadow receiveShadow material={STONE_DARK}>
+        <boxGeometry args={[HUT.w + 0.4, 0.4, HUT.d + 0.4]} />
+      </mesh>
+      <mesh position={[0, 0.4 + HUT.h / 2, 0]} castShadow receiveShadow material={wall}>
+        <boxGeometry args={[HUT.w, HUT.h, HUT.d]} />
+      </mesh>
+      <mesh position={[-HUT.w / 2 - 0.02, 0.4 + HUT.h, 0]} rotation={[0, Math.PI / 2, 0]} material={wall}>
+        <shapeGeometry args={[GABLE_SHAPE]} />
+      </mesh>
+      <mesh position={[HUT.w / 2 + 0.02, 0.4 + HUT.h, 0]} rotation={[0, Math.PI / 2, 0]} material={wall}>
+        <shapeGeometry args={[GABLE_SHAPE]} />
+      </mesh>
+      <mesh position={[0, 0.4 + HUT.h - 0.16, HUT.d / 2 + 0.06]} castShadow material={WOOD_DARK}>
+        <boxGeometry args={[HUT.w, 0.16, 0.12]} />
+      </mesh>
+      <mesh position={[-HUT.w * 0.26, 0.4 + HUT.h / 2, HUT.d / 2 + 0.06]} castShadow material={WOOD_DARK}>
+        <boxGeometry args={[0.14, HUT.h, 0.12]} />
+      </mesh>
+      <mesh position={[HUT.w * 0.32, 0.4 + HUT.h / 2, HUT.d / 2 + 0.06]} castShadow material={WOOD_DARK}>
+        <boxGeometry args={[0.14, HUT.h, 0.12]} />
+      </mesh>
+      <mesh position={[-HUT.w * 0.1, 0.4 + 0.85, HUT.d / 2 + 0.04]} material={WOOD_DARK}>
+        <boxGeometry args={[0.95, 1.7, 0.1]} />
+      </mesh>
+      <mesh position={[HUT.w * 0.24, 0.4 + HUT.h * 0.62, HUT.d / 2 + 0.05]} material={windowMaterial}>
+        <planeGeometry args={[0.72, 0.6]} />
+      </mesh>
+      <mesh position={[HUT.w / 2 + 0.05, 0.4 + HUT.h * 0.58, 0]} rotation={[0, Math.PI / 2, 0]} material={windowMaterial}>
+        <planeGeometry args={[0.62, 0.55]} />
+      </mesh>
+      <mesh position={[0, 0.1, HUT.d / 2 + 0.34]} receiveShadow material={STONE}>
+        <boxGeometry args={[1.25, 0.2, 0.55]} />
+      </mesh>
+      <mesh position={[0, 0.4 + HUT.h + HUT.rise / 2, HUT.d / 4 + 0.09]} rotation={[ROOF_SLOPE, 0, 0]} castShadow material={roof}>
+        <boxGeometry args={[HUT.w + 0.85, 0.13, ROOF_LEN]} />
+      </mesh>
+      <mesh position={[0, 0.4 + HUT.h + HUT.rise / 2, -HUT.d / 4 - 0.09]} rotation={[-ROOF_SLOPE, 0, 0]} castShadow material={roof}>
+        <boxGeometry args={[HUT.w + 0.85, 0.13, ROOF_LEN]} />
+      </mesh>
+      {spec.chimney && (
+        <mesh position={[HUT.w * 0.28, 0.4 + HUT.h + HUT.rise * 0.72, -HUT.d * 0.18]} castShadow material={STONE}>
+          <boxGeometry args={[0.5, 1.5, 0.5]} />
+        </mesh>
+      )}
+    </group>
+  )
+}
+
+function Fence({ spec }: { spec: FenceSpec }) {
+  const posts = Math.max(2, Math.round(spec.length / 2.6) + 1)
+  return (
+    <group position={[spec.x, 0, spec.z]} rotation={[0, spec.yaw, 0]}>
+      {Array.from({ length: posts }, (_, index) => (
+        <mesh
+          key={index}
+          position={[-spec.length / 2 + (spec.length * index) / (posts - 1), 0.55, 0]}
+          castShadow
+          material={WOOD}
+        >
+          <boxGeometry args={[0.14, 1.1, 0.14]} />
+        </mesh>
+      ))}
+      {[0.42, 0.82].map((height) => (
+        <mesh key={height} position={[0, height, 0]} castShadow material={WOOD_DARK}>
+          <boxGeometry args={[spec.length + 0.1, 0.1, 0.08]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function LeanTo({ x, z, yaw }: { x: number; z: number; yaw: number }) {
+  return (
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      {[
+        [-1.7, 1.1, 2.0],
+        [1.7, 1.1, 2.0],
+        [-1.7, -1.1, 2.55],
+        [1.7, -1.1, 2.55],
+      ].map(([px, pz, height], index) => (
+        <mesh key={index} position={[px, height / 2, pz]} castShadow material={WOOD_DARK}>
+          <boxGeometry args={[0.15, height, 0.15]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 2.42, -1.1]} castShadow material={WOOD}>
+        <boxGeometry args={[3.7, 0.16, 0.16]} />
+      </mesh>
+      <mesh position={[0, 2.33, 0]} rotation={[0.21, 0, 0]} castShadow material={SHINGLE}>
+        <boxGeometry args={[4.1, 0.12, 2.9]} />
+      </mesh>
+    </group>
+  )
+}
+
+function Stall({ x, z, yaw, cloth }: { x: number; z: number; yaw: number; cloth: number }) {
+  const fabric = CLOTH[cloth % CLOTH.length]
+  return (
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      {[
+        [-0.95, -0.55],
+        [0.95, -0.55],
+        [-0.95, 0.55],
+        [0.95, 0.55],
+      ].map(([px, pz], index) => (
+        <mesh key={index} position={[px, 1.05, pz]} castShadow material={WOOD_DARK}>
+          <boxGeometry args={[0.1, 2.1, 0.1]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.85, 0]} castShadow material={WOOD}>
+        <boxGeometry args={[2.0, 0.08, 0.95]} />
+      </mesh>
+      <mesh position={[0, 2.12, 0]} rotation={[0.24, 0, 0]} castShadow material={fabric}>
+        <boxGeometry args={[2.35, 0.06, 1.35]} />
+      </mesh>
+      <mesh position={[0, 1.83, 0.63]} material={fabric}>
+        <boxGeometry args={[2.35, 0.24, 0.05]} />
+      </mesh>
+      <mesh position={[-0.35, 1.0, 0]} castShadow material={WOOD_DARK}>
+        <boxGeometry args={[0.42, 0.28, 0.42]} />
+      </mesh>
+      <mesh position={[0.42, 1.0, 0.08]} castShadow material={WOOD_DARK}>
+        <boxGeometry args={[0.34, 0.24, 0.34]} />
+      </mesh>
+    </group>
+  )
+}
+
+function Crate({ x, z }: { x: number; z: number }) {
+  return (
+    <mesh position={[x, 0.3, z]} rotation={[0, (x + z) * 0.7, 0]} castShadow material={WOOD}>
+      <boxGeometry args={[0.6, 0.6, 0.6]} />
+    </mesh>
+  )
+}
+
+function Barrel({ x, z }: { x: number; z: number }) {
+  return (
+    <mesh position={[x, 0.38, z]} castShadow material={WOOD}>
+      <cylinderGeometry args={[0.3, 0.34, 0.76, 9]} />
+    </mesh>
+  )
+}
+
+function Grave({ x, z, yaw }: { x: number; z: number; yaw: number }) {
+  return (
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      <mesh position={[0, 0.07, 0]} receiveShadow material={STONE_DARK}>
+        <boxGeometry args={[0.72, 0.14, 0.34]} />
+      </mesh>
+      <mesh position={[0, 0.52, 0]} castShadow material={STONE}>
+        <boxGeometry args={[0.52, 0.82, 0.14]} />
+      </mesh>
+      <mesh position={[0, 0.92, 0]} material={STONE}>
+        <sphereGeometry args={[0.26, 10, 6]} />
+      </mesh>
+    </group>
+  )
+}
+
+function DeadTree({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 1.2, 0]} castShadow material={WOOD_DARK}>
+        <cylinderGeometry args={[0.1, 0.17, 2.4, 6]} />
+      </mesh>
+      <mesh position={[0.32, 2.15, 0]} rotation={[0, 0, -0.75]} castShadow material={WOOD_DARK}>
+        <cylinderGeometry args={[0.045, 0.07, 1.0, 5]} />
+      </mesh>
+      <mesh position={[-0.28, 2.35, 0.05]} rotation={[0.2, 0, 0.7]} castShadow material={WOOD_DARK}>
+        <cylinderGeometry args={[0.04, 0.06, 0.85, 5]} />
+      </mesh>
+    </group>
+  )
+}
+
+function LogPile({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]}>
+      {[
+        [0, 0.3, -0.56],
+        [0, 0.3, 0],
+        [0, 0.3, 0.56],
+        [0, 0.73, -0.28],
+        [0, 0.73, 0.28],
+      ].map(([px, py, pz], index) => (
+        <mesh key={index} position={[px, py, pz]} rotation={[0, 0, Math.PI / 2]} castShadow material={WOOD}>
+          <cylinderGeometry args={[0.29, 0.29, 2.4, 7]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Sawhorse({ x, z, yaw }: { x: number; z: number; yaw: number }) {
+  return (
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      <mesh position={[0, 0.5, 0]} rotation={[0, 0, 0.5]} castShadow material={WOOD}>
+        <boxGeometry args={[0.1, 1.05, 0.7]} />
+      </mesh>
+      <mesh position={[0, 0.5, 0]} rotation={[0, 0, -0.5]} castShadow material={WOOD}>
+        <boxGeometry args={[0.1, 1.05, 0.7]} />
+      </mesh>
+      <mesh position={[0, 0.92, 0]} castShadow material={WOOD_DARK}>
+        <boxGeometry args={[0.14, 0.12, 1.3]} />
+      </mesh>
+    </group>
+  )
+}
+
+function Shrine({ x, z, yaw, windowMaterial }: { x: number; z: number; yaw: number; windowMaterial: THREE.Material }) {
+  return (
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      <mesh position={[0, 0.13, 0]} receiveShadow material={STONE_DARK}>
+        <boxGeometry args={[1.7, 0.26, 1.25]} />
+      </mesh>
+      <mesh position={[0, 0.62, 0]} castShadow material={STONE}>
+        <boxGeometry args={[1.2, 0.7, 0.9]} />
+      </mesh>
+      {[-0.44, 0.44].map((px) => (
+        <mesh key={px} position={[px, 1.6, 0]} castShadow material={STONE}>
+          <boxGeometry args={[0.16, 1.4, 0.16]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 2.36, 0]} castShadow material={STONE}>
+        <boxGeometry args={[1.5, 0.14, 1.05]} />
+      </mesh>
+      {[-0.3, 0, 0.3].map((px) => (
+        <mesh key={px} position={[px, 1.05, 0.3]} material={windowMaterial}>
+          <sphereGeometry args={[0.06, 8, 6]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Bench({ x, z, yaw }: { x: number; z: number; yaw: number }) {
+  return (
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      {[-0.55, 0.55].map((px) => (
+        <mesh key={px} position={[px, 0.22, 0]} castShadow material={WOOD_DARK}>
+          <boxGeometry args={[0.12, 0.44, 0.4]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.47, 0]} castShadow material={WOOD}>
+        <boxGeometry args={[1.45, 0.09, 0.42]} />
+      </mesh>
+    </group>
+  )
+}
+
+function Pond() {
+  const stones = useMemo(
+    () =>
+      Array.from({ length: 9 }, (_, index) => {
+        const angle = (index / 9) * Math.PI * 2 + 0.25
+        return {
+          x: POND.x + Math.sin(angle) * (POND.radius + 0.12),
+          z: POND.z + Math.cos(angle) * (POND.radius + 0.12),
+          scale: 0.8 + ((index * 37) % 5) * 0.09,
+        }
+      }),
+    [],
+  )
+  const reeds = useMemo(
+    () =>
+      Array.from({ length: 6 }, (_, index) => {
+        const angle = 0.6 + (index / 6) * Math.PI * 1.3
+        return {
+          x: POND.x + Math.sin(angle) * (POND.radius - 0.35),
+          z: POND.z + Math.cos(angle) * (POND.radius - 0.35),
+          height: 0.75 + ((index * 23) % 4) * 0.14,
+        }
+      }),
+    [],
+  )
+  return (
+    <group>
+      <mesh position={[POND.x, 0.02, POND.z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={WATER}>
+        <circleGeometry args={[POND.radius, 32]} />
+      </mesh>
+      {stones.map((stone, index) => (
+        <mesh key={index} position={[stone.x, 0.16, stone.z]} scale={stone.scale} castShadow material={STONE_DARK}>
+          <dodecahedronGeometry args={[0.26, 0]} />
+        </mesh>
+      ))}
+      {reeds.map((reed, index) => (
+        <mesh key={index} position={[reed.x, reed.height / 2, reed.z]} castShadow material={LEAF_DARK}>
+          <cylinderGeometry args={[0.025, 0.035, reed.height, 5]} />
+        </mesh>
+      ))}
+      <group position={[POND_JETTY.x, 0, POND_JETTY.z]} rotation={[0, POND_JETTY.yaw, 0]}>
+        {[-0.34, 0, 0.34].map((px) => (
+          <mesh key={px} position={[px, 0.18, 0]} receiveShadow castShadow material={WOOD}>
+            <boxGeometry args={[0.32, 0.08, 2.0]} />
+          </mesh>
+        ))}
+        {[-0.34, 0.34].map((px) => (
+          <mesh key={px} position={[px, 0.32, 0.75]} castShadow material={WOOD_DARK}>
+            <boxGeometry args={[0.1, 0.75, 0.1]} />
+          </mesh>
+        ))}
+      </group>
+      <group position={[POND_BOAT.x, 0, POND_BOAT.z]} rotation={[0, POND_BOAT.yaw, 0]}>
+        <mesh position={[0, 0.22, 0]} castShadow material={WOOD}>
+          <boxGeometry args={[0.85, 0.34, 2.0]} />
+        </mesh>
+        <mesh position={[0, 0.38, 0]} material={WOOD_DARK}>
+          <boxGeometry args={[0.62, 0.1, 1.7]} />
+        </mesh>
+        <mesh position={[0, 0.42, -0.25]} castShadow material={WOOD}>
+          <boxGeometry args={[0.66, 0.08, 0.3]} />
+        </mesh>
+      </group>
+    </group>
+  )
+}
+
+function Forge({ windowMaterial }: { windowMaterial: THREE.Material }) {
+  return (
+    <group>
+      <LeanTo x={FORGE.shed.x} z={FORGE.shed.z} yaw={FORGE.shed.yaw} />
+      <group position={[FORGE.fire.x, 0, FORGE.fire.z]}>
+        <mesh position={[0, 0.35, 0]} castShadow material={STONE_DARK}>
+          <boxGeometry args={[1.5, 0.7, 1.1]} />
+        </mesh>
+        <mesh position={[0, 0.82, 0]} material={windowMaterial}>
+          <boxGeometry args={[0.9, 0.32, 0.7]} />
+        </mesh>
+      </group>
+      <group position={[FORGE.anvil.x, 0, FORGE.anvil.z]}>
+        <mesh position={[0, 0.28, 0]} castShadow material={WOOD}>
+          <cylinderGeometry args={[0.22, 0.28, 0.56, 7]} />
+        </mesh>
+        <mesh position={[0, 0.63, 0]} castShadow material={STONE_DARK}>
+          <boxGeometry args={[0.85, 0.22, 0.3]} />
+        </mesh>
+        <mesh position={[0.53, 0.63, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow material={STONE_DARK}>
+          <coneGeometry args={[0.13, 0.34, 6]} />
+        </mesh>
+      </group>
+      <group position={[FORGE.cart.x, 0, FORGE.cart.z]} rotation={[0, FORGE.cart.yaw, 0]}>
+        <mesh position={[0, 0.62, 0]} castShadow material={WOOD}>
+          <boxGeometry args={[2.0, 0.12, 1.0]} />
+        </mesh>
+        {[-0.52, 0.52].map((pz) => (
+          <mesh key={pz} position={[-0.25, 0.42, pz]} rotation={[Math.PI / 2, 0, 0]} castShadow material={WOOD_DARK}>
+            <cylinderGeometry args={[0.42, 0.42, 0.1, 10]} />
+          </mesh>
+        ))}
+        {[-0.28, 0.28].map((pz) => (
+          <mesh key={pz} position={[1.25, 0.55, pz]} castShadow material={WOOD_DARK}>
+            <boxGeometry args={[1.1, 0.08, 0.1]} />
+          </mesh>
+        ))}
+      </group>
+      {FORGE.barrels.map((barrel, index) => (
+        <Barrel key={index} x={barrel.x} z={barrel.z} />
+      ))}
+    </group>
+  )
+}
+
+function Lantern({ x, z, bulbMaterial }: { x: number; z: number; bulbMaterial: THREE.Material }) {
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 1.15, 0]} castShadow material={WOOD_DARK}>
+        <cylinderGeometry args={[0.055, 0.08, 2.3, 6]} />
+      </mesh>
+      <mesh position={[0, 2.36, 0]} material={bulbMaterial}>
+        <sphereGeometry args={[0.15, 10, 8]} />
+      </mesh>
+      <mesh position={[0, 2.54, 0]} material={WOOD_DARK}>
+        <coneGeometry args={[0.17, 0.16, 6]} />
+      </mesh>
+      <pointLight
+        position={[0, 2.2, 0]}
+        color="#ffb066"
+        intensity={14}
+        distance={19}
+        decay={1.8}
+        castShadow={false}
+      />
+    </group>
+  )
+}
+
+function Conifer({ x, z, scale }: { x: number; z: number; scale: number }) {
+  return (
+    <group position={[x, 0, z]} scale={scale}>
+      <mesh position={[0, 0.9, 0]} castShadow material={WOOD_DARK}>
+        <cylinderGeometry args={[0.16, 0.24, 1.8, 6]} />
+      </mesh>
+      <mesh position={[0, 2.6, 0]} castShadow material={LEAF_DARK}>
+        <coneGeometry args={[1.5, 3.1, 7]} />
+      </mesh>
+      <mesh position={[0, 4.2, 0]} castShadow material={LEAF}>
+        <coneGeometry args={[0.95, 2.4, 7]} />
+      </mesh>
+    </group>
+  )
+}
+
+function Cottage({ x, z, yaw, windowMaterial }: { x: number; z: number; yaw: number; windowMaterial: THREE.Material }) {
+  return (
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      <mesh position={[0, 1.1, 0]} castShadow material={PLASTER}>
+        <boxGeometry args={[3.2, 2.2, 2.6]} />
+      </mesh>
+      <mesh position={[0, 2.55, 0.72]} rotation={[0.62, 0, 0]} castShadow material={THATCH}>
+        <boxGeometry args={[3.6, 0.12, 2.2]} />
+      </mesh>
+      <mesh position={[0, 2.55, -0.72]} rotation={[-0.62, 0, 0]} castShadow material={THATCH}>
+        <boxGeometry args={[3.6, 0.12, 2.2]} />
+      </mesh>
+      <mesh position={[0, 1.35, 1.33]} material={windowMaterial}>
+        <planeGeometry args={[0.55, 0.5]} />
+      </mesh>
+      <mesh position={[0, 0.85, 1.32]} material={WOOD_DARK}>
+        <boxGeometry args={[0.8, 1.3, 0.08]} />
+      </mesh>
+    </group>
+  )
+}
+
+export function OuterDistrict({
+  pathMaterial,
+  bulbMaterial,
+  windowMaterial,
+}: {
+  pathMaterial: THREE.Material
+  bulbMaterial: THREE.Material
+  windowMaterial: THREE.Material
+}) {
+  return (
+    <group>
+      <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={pathMaterial}>
+        <ringGeometry args={[RING_LANE.inner, RING_LANE.outer, 96]} />
+      </mesh>
+      {GATE_ANGLES.map((gate) => (
+        <group key={gate} rotation={[0, (gate * Math.PI) / 180, 0]}>
+          <mesh
+            position={[0, 0.015, (GATE_PATH.inner + GATE_PATH.outer) / 2]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            receiveShadow
+            material={pathMaterial}
+          >
+            <planeGeometry args={[GATE_PATH.width, GATE_PATH.outer - GATE_PATH.inner]} />
+          </mesh>
+        </group>
+      ))}
+
+      {HUTS.map((hut, index) => (
+        <Hut key={`hut-${index}`} spec={hut} windowMaterial={windowMaterial} />
+      ))}
+      {BACK_FENCES.map((fence, index) => (
+        <Fence key={`back-${index}`} spec={fence} />
+      ))}
+      {DIVIDER_FENCES.map((fence, index) => (
+        <Fence key={`divider-${index}`} spec={fence} />
+      ))}
+      {ALLEY_FENCES.map((fence, index) => (
+        <Fence key={`alley-fence-${index}`} spec={fence} />
+      ))}
+      {ALLEY_CRATES.map((crate, index) => (
+        <Crate key={`alley-crate-${index}`} x={crate.x} z={crate.z} />
+      ))}
+      {ALLEY_BARRELS.map((barrel, index) => (
+        <Barrel key={`alley-barrel-${index}`} x={barrel.x} z={barrel.z} />
+      ))}
+      {ALLEYS.map((alley, index) => {
+        const angle = (alley.angle * Math.PI) / 180
+        const point = districtPolar(alley.angle, 30.05)
+        return (
+          <group
+            key={`alley-dressing-${index}`}
+            position={[point.x, 0, point.z]}
+            rotation={[0, angle, 0]}
+          >
+            <mesh position={[0, 1.68, 0]} rotation={[0, 0, Math.PI / 2]} material={WOOD_DARK}>
+              <cylinderGeometry args={[0.02, 0.02, 1.7, 5]} />
+            </mesh>
+            <mesh position={[-0.28, 1.42, 0]} material={CLOTH[2]}>
+              <planeGeometry args={[0.5, 0.55]} />
+            </mesh>
+            <mesh position={[0.32, 1.47, 0]} material={CLOTH[0]}>
+              <planeGeometry args={[0.36, 0.4]} />
+            </mesh>
+          </group>
+        )
+      })}
+      {SECRET_PASSAGES.map((passage) => {
+        const point = districtPolar(passage.gate, DIVIDER_FENCE.radius)
+        const angle = (passage.gate * Math.PI) / 180
+        return (
+          <group
+            key={`secret-${passage.gate}`}
+            position={[point.x, 0, point.z]}
+            rotation={[0, angle, 0]}
+          >
+            <mesh position={[-0.4, 0.09, 0.16]} rotation={[0.08, 0.6, 0.32]} material={WOOD_DARK}>
+              <boxGeometry args={[1.05, 0.06, 0.18]} />
+            </mesh>
+            <mesh position={[0.3, 0.06, -0.22]} rotation={[0.05, -0.75, 0.18]} material={WOOD}>
+              <boxGeometry args={[0.85, 0.05, 0.15]} />
+            </mesh>
+          </group>
+        )
+      })}
+
+      {STALLS.map((stall, index) => (
+        <Stall key={`stall-${index}`} x={stall.x} z={stall.z} yaw={stall.yaw} cloth={stall.cloth} />
+      ))}
+      {MARKET_CRATES.map((crate, index) => (
+        <Crate key={`crate-${index}`} x={crate.x} z={crate.z} />
+      ))}
+      {MARKET_BARRELS.map((barrel, index) => (
+        <Barrel key={`market-barrel-${index}`} x={barrel.x} z={barrel.z} />
+      ))}
+
+      {GRAVES.map((grave, index) => (
+        <Grave key={`grave-${index}`} x={grave.x} z={grave.z} yaw={grave.yaw} />
+      ))}
+      <DeadTree x={DEAD_TREE.x} z={DEAD_TREE.z} />
+
+      <LeanTo x={LUMBER.shed.x} z={LUMBER.shed.z} yaw={LUMBER.shed.yaw} />
+      <LogPile x={LUMBER.logs.x} z={LUMBER.logs.z} />
+      <Sawhorse
+        x={LUMBER.sawhorse.x}
+        z={LUMBER.sawhorse.z}
+        yaw={Math.atan2(LUMBER.sawhorse.x, LUMBER.sawhorse.z)}
+      />
+
+      <Shrine x={SHRINE.x} z={SHRINE.z} yaw={SHRINE.yaw} windowMaterial={windowMaterial} />
+      <Bench x={SHRINE_BENCH.x} z={SHRINE_BENCH.z} yaw={SHRINE_BENCH.yaw} />
+      {SHRINE_BUSHES.map((bush, index) => (
+        <mesh key={`shrine-bush-${index}`} position={[bush.x, 0.42, bush.z]} castShadow material={LEAF}>
+          <dodecahedronGeometry args={[0.55 + index * 0.12, 0]} />
+        </mesh>
+      ))}
+
+      <Pond />
+      <Forge windowMaterial={windowMaterial} />
+
+      {OUTER_LANTERNS.map((lantern, index) => (
+        <Lantern key={`lantern-${index}`} x={lantern.x} z={lantern.z} bulbMaterial={bulbMaterial} />
+      ))}
+      {TREES.map((tree, index) => (
+        <Conifer key={`tree-${index}`} x={tree.x} z={tree.z} scale={tree.scale} />
+      ))}
+      {COTTAGES.map((cottage, index) => (
+        <Cottage key={`cottage-${index}`} x={cottage.x} z={cottage.z} yaw={cottage.yaw} windowMaterial={windowMaterial} />
+      ))}
+      {BUSHES.map((bush, index) => (
+        <mesh key={`bush-${index}`} position={[bush.x, 0.4, bush.z]} scale={0.9 + (index % 3) * 0.2} castShadow material={LEAF}>
+          <dodecahedronGeometry args={[0.6, 0]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}

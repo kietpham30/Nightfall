@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { AppearancePicker } from '../components/lobby/AppearancePicker'
 import { Button } from '../components/ui/Button'
 import { avatarOf, AVATAR_PRESETS } from '../lib/avatars'
 import {
@@ -213,6 +214,8 @@ export function MenuPage() {
                 secret role.
               </p>
             </section>
+
+            <AppearancePicker />
 
             <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
               <div className="flex flex-wrap items-center justify-between gap-3">

@@ -1,10 +1,11 @@
 import { Html, PerformanceMonitor } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { Avatar } from './Avatar'
 import { VillageEnvironment } from './VillageProps'
 import { seatSpot } from './layout'
+import { preloadCinematicVfx } from './VfxSprite'
 import type {
   CameraSettings,
   VillageCinematic,
@@ -26,6 +27,11 @@ type VillageSceneProps = {
   onCinematicDone?: () => void
   onMove?: (x: number, z: number, yaw: number) => void
   wolfForm?: boolean
+  locked?: boolean
+  pickableIds?: Set<string> | null
+  selectedId?: string | null
+  pointing?: boolean
+  onPick?: (userId: string) => void
 }
 
 export function VillageScene({
@@ -40,9 +46,17 @@ export function VillageScene({
   onCinematicDone,
   onMove,
   wolfForm = false,
+  locked = false,
+  pickableIds = null,
+  selectedId = null,
+  pointing = false,
+  onPick,
 }: VillageSceneProps) {
   const night = phase !== 'day'
   const [highQuality, setHighQuality] = useState(true)
+  useEffect(() => {
+    preloadCinematicVfx()
+  }, [])
   const seats = useMemo(() => {
     const map: Record<string, { x: number; z: number; yaw: number }> = {}
     for (const player of players) {
@@ -94,6 +108,11 @@ export function VillageScene({
                 onCinematicDone={isSelf ? onCinematicDone : undefined}
                 onMove={isSelf ? onMove : undefined}
                 wolfForm={isSelf ? wolfForm : false}
+                locked={locked}
+                selectable={Boolean(pickableIds?.has(player.user_id))}
+                selected={selectedId === player.user_id}
+                pointing={pointing && isSelf}
+                onSelect={onPick ? () => onPick(player.user_id) : undefined}
               />
             )
           })}

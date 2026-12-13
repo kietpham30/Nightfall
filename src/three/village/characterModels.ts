@@ -1,6 +1,6 @@
 export type CharacterKind = 'dwarf' | 'knight' | 'wanderer' | 'werewolf'
 export type CharacterChoice = 'dwarf' | 'knight' | 'wanderer'
-export type CharacterAction = 'idle' | 'walk' | 'run' | 'sit' | 'sitTalk' | 'death'
+export type CharacterAction = 'idle' | 'walk' | 'run' | 'sit' | 'sitTalk' | 'point' | 'death'
 
 export const CHARACTER_CHOICES: CharacterChoice[] = ['dwarf', 'knight', 'wanderer']
 
@@ -48,6 +48,7 @@ const CLIP_NAMES: Record<CharacterAction, string> = {
   run: 'Run',
   sit: 'Sit',
   sitTalk: 'SitTalk',
+  point: 'Point',
   death: 'Death',
 }
 
