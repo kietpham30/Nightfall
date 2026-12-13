@@ -175,6 +175,12 @@ export function MenuPage() {
                 >
                   Career dossier
                 </Link>
+                <Link
+                  to="/roles"
+                  className="inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/[0.03] px-5 py-2.5 text-sm font-medium text-white/85 transition hover:border-white/30 hover:bg-white/[0.06]"
+                >
+                  Role compendium
+                </Link>
               </div>
             </section>
 

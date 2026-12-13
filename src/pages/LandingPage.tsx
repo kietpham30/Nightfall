@@ -14,6 +14,9 @@ export function LandingPage() {
           Nightfall
         </Link>
         <nav className="flex items-center gap-3 text-sm">
+          <Link to="/roles" className="px-3 py-2 text-white/70 transition hover:text-white">
+            Roles
+          </Link>
           {session ? (
             <Link
               to="/menu"

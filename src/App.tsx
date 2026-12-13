@@ -8,6 +8,7 @@ import { LobbyPage } from './pages/LobbyPage'
 import { LoginPage } from './pages/LoginPage'
 import { MenuPage } from './pages/MenuPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { RolesPage } from './pages/RolesPage'
 import { RoomsPage } from './pages/RoomsPage'
 import { StatsPage } from './pages/StatsPage'
 import { TimelinePage } from './pages/TimelinePage'
@@ -31,6 +32,7 @@ function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/roles" element={<RolesPage />} />
         <Route
           path="/menu"
           element={

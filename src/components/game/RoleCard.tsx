@@ -36,7 +36,7 @@ import {
 import { FACTIONS, type RoleDefinition } from '../../lib/roles'
 import type { GameState } from '../../lib/games'
 
-const EMBLEMS: Record<string, LucideIcon> = {
+export const EMBLEMS: Record<string, LucideIcon> = {
   villager: UserRound,
   seer: Eye,
   guardian: Shield,
