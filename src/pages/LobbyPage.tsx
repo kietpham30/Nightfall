@@ -1,0 +1,491 @@
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { AppearancePicker } from '../components/lobby/AppearancePicker'
+import { GameSetup, deckStats, type RoomSetup } from '../components/lobby/GameSetup'
+import { Ambience } from '../components/Ambience'
+import { Button } from '../components/ui/Button'
+import { Input } from '../components/ui/Input'
+import { MoonLoader } from '../components/ui/MoonLoader'
+import { avatarOf } from '../lib/avatars'
+import { defaultRoleDeck, startGame } from '../lib/games'
+import { MAP_PRESETS, mapOf } from '../lib/maps'
+import {
+  closeRoom,
+  getRoomByCode,
+  getRoomMembers,
+  joinRoom,
+  kickMember,
+  leaveRoom,
+  mapRoomError,
+  setReady,
+  setRoomLock,
+  updateRoomMap,
+  updateRoomSettings,
+  type Room,
+  type RoomMember,
+} from '../lib/rooms'
+import { supabase } from '../lib/supabase'
+import { useAuthStore } from '../stores/authStore'
+
+export function LobbyPage() {
+  const { code = '' } = useParams()
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+
+  const [room, setRoom] = useState<Room | null>(null)
+  const [members, setMembers] = useState<RoomMember[]>([])
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null)
+
+  const [joinPassword, setJoinPassword] = useState('')
+  const [joinError, setJoinError] = useState<string | null>(null)
+  const [joining, setJoining] = useState(false)
+
+  const refresh = useCallback(async () => {
+    try {
+      const next = await getRoomByCode(code)
+      if (!next) {
+        setRoom(null)
+        setStatus('missing')
+        return
+      }
+      setRoom(next)
+      setMembers(await getRoomMembers(next.id))
+      setStatus('ready')
+    } catch (err) {
+      setError(mapRoomError(err))
+      setStatus('error')
+    }
+  }, [code])
+
+  useEffect(() => {
+    setStatus('loading')
+    void refresh()
+  }, [refresh])
+
+  const roomId = room?.id
+
+  useEffect(() => {
+    const sb = supabase
+    if (!sb || !roomId) return
+    const channel = sb
+      .channel(`room:${roomId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` },
+        () => void refresh(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'room_members', filter: `room_id=eq.${roomId}` },
+        () => void refresh(),
+      )
+      .subscribe()
+    return () => {
+      void sb.removeChannel(channel)
+    }
+  }, [roomId, refresh])
+
+  const me = members.find((m) => m.user_id === user?.id)
+  const isMember = Boolean(me)
+  const isHost = room?.host_id === user?.id
+  const host = members.find((m) => m.user_id === room?.host_id)
+  const readyCount = members.filter((m) => m.is_ready).length
+
+  const setupDeck =
+    room?.deck_mode === 'custom' ? (room.custom_deck ?? []) : defaultRoleDeck(members.length)
+  const setupStats = deckStats(setupDeck, members.length)
+  const setupReady =
+    room?.deck_mode === 'custom' ? setupStats.sizeOk && setupStats.wolvesOk : true
+  const [setupDirty, setSetupDirty] = useState(false)
+  const allReady = members.length >= 4 && members.every((m) => m.is_ready)
+  const canStart = allReady && setupReady && !setupDirty
+
+  useEffect(() => {
+    if (room && room.status !== 'lobby') {
+      navigate(`/game/${room.code}`)
+    }
+  }, [room, navigate])
+
+  async function run(key: string, action: () => Promise<void>) {
+    setBusy(key)
+    setError(null)
+    try {
+      await action()
+    } catch (err) {
+      setError(mapRoomError(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function saveSetup(setup: RoomSetup): Promise<boolean> {
+    if (!room) return false
+    setBusy('setup')
+    setError(null)
+    try {
+      await updateRoomSettings({
+        roomId: room.id,
+        deckMode: setup.deckMode,
+        customDeck: setup.customDeck,
+        settings: setup.settings,
+      })
+      return true
+    } catch (err) {
+      setError(mapRoomError(err))
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function copy(value: string, kind: 'code' | 'link') {    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(kind)
+      setTimeout(() => setCopied(null), 1500)
+    } catch {
+      setError('Could not copy to clipboard.')
+    }
+  }
+
+  async function handleJoin(event: FormEvent) {
+    event.preventDefault()
+    if (!room) return
+    setJoining(true)
+    setJoinError(null)
+    try {
+      await joinRoom(room.code, joinPassword)
+      await refresh()
+    } catch (err) {
+      setJoinError(mapRoomError(err))
+    } finally {
+      setJoining(false)
+    }
+  }
+
+  if (status === 'loading') return <MoonLoader label="Opening the gate…" />
+
+  if (status === 'missing') {
+    return (
+      <CenteredCard title="The gate is sealed">
+        <p className="text-sm text-white/60">
+          This room does not exist, was closed, or the invite code is wrong.
+        </p>
+        <Link
+          to="/rooms"
+          className="mt-6 inline-flex items-center justify-center rounded-lg bg-gold px-5 py-2.5 text-sm font-medium text-midnight transition hover:brightness-110"
+        >
+          Browse rooms
+        </Link>
+      </CenteredCard>
+    )
+  }
+
+  if (status === 'error' || !room) {
+    return (
+      <CenteredCard title="Something stirred in the dark">
+        <p className="text-sm text-crimson">{error ?? 'Could not load this room.'}</p>
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          className="mt-6 text-sm text-gold hover:underline"
+        >
+          Try again
+        </button>
+      </CenteredCard>
+    )
+  }
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5">
+        <Link to="/rooms" className="font-display text-lg tracking-[0.35em] text-gold/90 uppercase">
+          Nightfall
+        </Link>
+        <Link to="/rooms" className="text-sm text-white/60 transition hover:text-white">
+          All rooms
+        </Link>
+      </header>
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-6 pb-20">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-4xl text-white">{room.name}</h1>
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-white/45">
+              <span className="rounded border border-white/12 px-2 py-0.5 font-mono tracking-[0.25em]">
+                {room.code}
+              </span>
+              <span className="uppercase tracking-wide">{room.visibility}</span>
+              <span>
+                Host {host?.profiles?.username ?? 'unknown'} · {members.length}/{room.max_players}{' '}
+                players · {readyCount} ready
+              </span>
+              {room.is_locked && (
+                <span className="rounded bg-crimson/15 px-2 py-0.5 text-crimson">locked</span>
+              )}
+            </p>
+          </div>
+          {isMember && (
+            <div className="flex gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => void run('ready', () => setReady(room.id, !me?.is_ready))}
+                loading={busy === 'ready'}
+              >
+                {me?.is_ready ? 'Not ready' : 'Ready'}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  void run('leave', async () => {
+                    await leaveRoom(room.id)
+                    navigate('/rooms')
+                  })
+                }
+                loading={busy === 'leave'}
+              >
+                Leave
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <p role="alert" className="mt-4 rounded-lg border border-crimson/40 bg-crimson/10 px-3 py-2 text-xs text-crimson">
+            {error}
+          </p>
+        )}
+
+        <section className="relative mt-6 overflow-hidden rounded-2xl border border-white/8 bg-charcoal/60 backdrop-blur">
+          <Ambience mapKey={room.map} className="opacity-70" />
+          <div className="relative flex flex-wrap items-end justify-between gap-6 p-6">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg text-gold">Ambience</h2>
+              <p className="mt-2 font-display text-2xl text-white">{mapOf(room.map).label}</p>
+              <p className="mt-1 text-xs text-white/45">{mapOf(room.map).tagline}</p>
+              <p className="mt-3 text-[11px] text-white/30">
+                {isHost
+                  ? 'Set the mood while the room is still a lobby. It is locked once the match begins.'
+                  : 'The host sets the mood of the village.'}
+              </p>
+            </div>
+            {isHost && (
+              <div className="grid grid-cols-2 gap-2">
+                {MAP_PRESETS.map((preset) => {
+                  const selected = room.map === preset.key
+                  return (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      aria-pressed={selected}
+                      disabled={busy !== null}
+                      onClick={() => {
+                        if (!selected) void run('map', () => updateRoomMap(room.id, preset.key))
+                      }}
+                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-[11px] transition disabled:opacity-50 ${
+                        selected
+                          ? 'border-gold/50 bg-gold/[0.08] text-white'
+                          : 'border-white/10 bg-white/[0.03] text-white/60 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${preset.swatch}`} />
+                      {preset.label}
+                      {busy === 'map' && selected && <span className="text-gold/70">…</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
+          <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
+            <h2 className="font-display text-lg text-gold">Gathered souls</h2>
+
+            {members.length === 0 ? (
+              <p className="mt-4 text-sm text-white/40">
+                Membership is hidden until you join this room.
+              </p>
+            ) : (
+              <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                {members.map((member) => {
+                  const name = member.profiles?.username ?? 'unknown'
+                  const memberIsHost = member.user_id === room.host_id
+                  return (
+                    <li
+                      key={member.user_id}
+                      className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[0.03] px-4 py-3"
+                    >
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border font-display text-sm ${avatarOf(member.profiles?.avatar).ring} ${avatarOf(member.profiles?.avatar).disc}`}
+                      >
+                        {name.charAt(0).toUpperCase()}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm text-white">
+                          {name}
+                          {member.user_id === user?.id && (
+                            <span className="ml-1.5 text-[10px] text-white/35">(you)</span>
+                          )}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-[11px]">
+                          {memberIsHost && <span className="text-gold">HOST</span>}
+                          <span className={member.is_ready ? 'text-emerald-400/90' : 'text-white/35'}>
+                            {member.is_ready ? 'Ready' : 'Waiting'}
+                          </span>
+                        </p>
+                      </div>
+                      {isHost && !memberIsHost && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm(`Remove ${name} from the room?`)) {
+                              void run(`kick:${member.user_id}`, () =>
+                                kickMember(room.id, member.user_id),
+                              )
+                            }
+                          }}
+                          disabled={busy === `kick:${member.user_id}`}
+                          className="text-[11px] text-crimson/80 transition hover:text-crimson disabled:opacity-40"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+
+          <aside className="flex flex-col gap-6">
+            {!isMember ? (
+              <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
+                <h2 className="font-display text-lg text-gold">Join this room</h2>
+                <form onSubmit={handleJoin} className="mt-4 flex flex-col gap-4">
+                  {room.visibility === 'private' && (
+                    <Input
+                      label="Password (if set)"
+                      type="password"
+                      value={joinPassword}
+                      onChange={(e) => setJoinPassword(e.target.value)}
+                      placeholder="Room password"
+                    />
+                  )}
+                  {joinError && (
+                    <p role="alert" className="rounded-lg border border-crimson/40 bg-crimson/10 px-3 py-2 text-xs text-crimson">
+                      {joinError}
+                    </p>
+                  )}
+                  <Button type="submit" loading={joining} disabled={room.is_locked}>
+                    {room.is_locked ? 'Room locked' : 'Join room'}
+                  </Button>
+                </form>
+              </section>
+            ) : (
+              <>
+                <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
+                  <h2 className="font-display text-lg text-gold">Invite</h2>
+                  <button
+                    type="button"
+                    onClick={() => void copy(room.code, 'code')}
+                    className="mt-4 w-full rounded-lg border border-white/12 bg-white/[0.03] px-3 py-3 font-mono text-xl tracking-[0.4em] text-white transition hover:border-gold/60"
+                  >
+                    {room.code}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copy(`${window.location.origin}/rooms/${room.code}`, 'link')}
+                    className="mt-2 w-full text-xs text-white/45 transition hover:text-white"
+                  >
+                    {copied === 'link' ? 'Link copied!' : 'Copy invite link'}
+                  </button>
+                  {copied === 'code' && <p className="mt-1 text-center text-xs text-gold">Code copied!</p>}
+                </section>
+
+                <AppearancePicker />
+
+                <GameSetup
+                  room={room}
+                  playerCount={members.length}
+                  isHost={isHost}
+                  busy={busy}
+                  onSave={saveSetup}
+                  onDirtyChange={setSetupDirty}
+                />
+
+                {isHost && (
+                  <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
+                    <h2 className="font-display text-lg text-gold">Host controls</h2>
+                    <div className="mt-4 flex flex-col gap-2">
+                      <Button
+                        onClick={() =>
+                          void run('start', async () => {
+                            await startGame(room.id)
+                          })
+                        }
+                        loading={busy === 'start'}
+                        disabled={!canStart}
+                      >
+                        Start match
+                      </Button>
+                      <p className="text-[11px] leading-relaxed text-white/35">
+                        {canStart
+                          ? 'All souls are ready. The Game Master will deal the roles.'
+                          : setupDirty
+                            ? 'Save the match setup before starting.'
+                            : !setupReady && members.length >= 4
+                              ? 'The custom deck does not fit this table yet — ask the host to fix the setup.'
+                              : `Need at least 4 players, all ready (${members.length}/4, ${readyCount} ready).`}
+                      </p>
+                      <Button
+                        variant="ghost"
+                        onClick={() => void run('lock', () => setRoomLock(room.id, !room.is_locked))}
+                        loading={busy === 'lock'}
+                      >
+                        {room.is_locked ? 'Unlock room' : 'Lock room'}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          if (confirm('Close this room for everyone?')) {
+                            void run('close', async () => {
+                              await closeRoom(room.id)
+                              navigate('/rooms')
+                            })
+                          }
+                        }}
+                        loading={busy === 'close'}
+                      >
+                        Close room
+                      </Button>
+                    </div>
+                  </section>
+                )}
+              </>
+            )}
+
+            <p className="text-xs leading-relaxed text-white/30">
+              The host's deck and table rules are frozen when the match starts. Every role is dealt
+              server-side; night actions and day ballots resolve deterministically in the database.
+            </p>
+          </aside>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function CenteredCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <main className="flex min-h-full items-center justify-center px-6">
+      <section className="w-full max-w-md rounded-2xl border border-white/8 bg-charcoal/60 p-8 text-center backdrop-blur">
+        <h1 className="font-display text-2xl text-white">{title}</h1>
+        <div className="mt-3">{children}</div>
+      </section>
+    </main>
+  )
+}

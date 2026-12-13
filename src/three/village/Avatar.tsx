@@ -1,0 +1,567 @@
+import { Html } from '@react-three/drei'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import {
+  CHARACTER_MODELS,
+  characterLookFor,
+  type CharacterAction,
+  type CharacterKind,
+} from './characterModels'
+import { GltfCharacter, type CharacterAnimState } from './GltfCharacter'
+import { CAMERA_LIMITS, clipCameraBoom, resolvePosition } from './layout'
+import { CINEMATIC_DURATION, RoleCinematicFx } from './RoleCinematicFx'
+import type {
+  CameraSettings,
+  VillageCinematic,
+  VillageEffect,
+  VillagePlayer,
+  VillagePosition,
+} from './types'
+
+const WALK_SPEED = 4.2
+const RUN_SPEED = 7.4
+const BROADCAST_INTERVAL = 0.16
+const SIT_AFTER = 3
+const STOOL_RANGE = 1.05
+
+// Each rig parks the pelvis at a different height in its Sit clip; sink the
+// model so the hips meet the stool seat (~0.51 m) and feet stay near the floor.
+const SEAT_LIFT: Record<CharacterKind, number> = {
+  dwarf: -0.05,
+  knight: -0.02,
+  wanderer: -0.09,
+  werewolf: 0,
+}
+
+function dampAngle(current: number, target: number, lambda: number, delta: number) {
+  const difference = Math.atan2(Math.sin(target - current), Math.cos(target - current))
+  return current + difference * (1 - Math.exp(-lambda * delta))
+}
+
+function smoothstep(value: number) {
+  const x = THREE.MathUtils.clamp(value, 0, 1)
+  return x * x * (3 - 2 * x)
+}
+
+type AvatarProps = {
+  player: VillagePlayer
+  effect: VillageEffect | null
+  isSelf: boolean
+  isLocal: boolean
+  spawn: VillagePosition
+  position: VillagePosition
+  cameraSettings: CameraSettings
+  cameraResetAt: number
+  cinematic: VillageCinematic | null
+  onCinematicDone?: () => void
+  onMove?: (x: number, z: number, yaw: number) => void
+  wolfForm?: boolean
+}
+
+export function Avatar({
+  player,
+  effect,
+  isSelf,
+  isLocal,
+  spawn,
+  position,
+  cameraSettings,
+  cameraResetAt,
+  cinematic,
+  onCinematicDone,
+  onMove,
+  wolfForm = false,
+}: AvatarProps) {
+  const group = useRef<THREE.Group>(null)
+  const body = useRef<THREE.Group>(null)
+  const label = useRef<THREE.Group>(null)
+  const ghost = useRef<THREE.Group>(null)
+  const aura = useRef<THREE.Mesh>(null)
+  const auraMaterial = useRef<THREE.MeshBasicMaterial>(null)
+  const keys = useRef<Record<string, boolean>>({})
+  const idleTime = useRef(0)
+  const deathAt = useRef(0)
+  const animState = useRef<CharacterAnimState>({ action: 'idle', speed: 0 })
+  const modelHidden = useRef(false)
+  const sendClock = useRef(0)
+  const firstFrame = useRef(true)
+  const target = useRef(new THREE.Vector3(position.x, 0, position.z))
+  const targetYaw = useRef(position.yaw)
+  const focusPoint = useMemo(() => new THREE.Vector3(), [])
+  const cameraGoal = useMemo(() => new THREE.Vector3(), [])
+  const cameraRig = useRef({
+    yaw: spawn.yaw + Math.PI,
+    pitch: 0.6,
+    distance: 10.5,
+    effective: 10.5,
+    drag: false,
+    lastX: 0,
+    lastY: 0,
+  })
+  const cine = useRef({
+    active: false,
+    key: '',
+    startedAt: 0,
+    fromPos: new THREE.Vector3(),
+    fromFocus: new THREE.Vector3(),
+  })
+  const cinePos = useMemo(() => new THREE.Vector3(), [])
+  const cineFocus = useMemo(() => new THREE.Vector3(), [])
+  const cineLook = useMemo(() => new THREE.Vector3(), [])
+  const { gl, camera, clock, scene } = useThree()
+
+  const character = useMemo(
+    () => characterLookFor(player.user_id, player.character),
+    [player.user_id, player.character],
+  )
+  const kind: CharacterKind = wolfForm ? 'werewolf' : character.kind
+  const model = CHARACTER_MODELS[kind]
+
+  useLayoutEffect(() => {
+    const node = group.current
+    if (!node) return
+    const start = isLocal ? spawn : position
+    node.position.set(start.x, 0, start.z)
+    node.rotation.y = isLocal ? spawn.yaw : position.yaw
+    // Only the first placement matters; movement is driven every frame.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!isLocal) return
+    const down = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase()
+      if (
+        key === 'w' ||
+        key === 'a' ||
+        key === 's' ||
+        key === 'd' ||
+        key === 'shift' ||
+        key.startsWith('arrow')
+      ) {
+        keys.current[key] = true
+        const target = event.target as HTMLElement | null
+        if (!target || !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+          event.preventDefault()
+        }
+      }
+    }
+    const up = (event: KeyboardEvent) => {
+      keys.current[event.key.toLowerCase()] = false
+    }
+    const blur = () => {
+      keys.current = {}
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+    }
+  }, [isLocal])
+
+  useEffect(() => {
+    if (!isLocal) return
+    const element = gl.domElement
+    const rig = cameraRig.current
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      rig.drag = true
+      rig.lastX = event.clientX
+      rig.lastY = event.clientY
+      element.setPointerCapture?.(event.pointerId)
+    }
+    const move = (event: PointerEvent) => {
+      if (!rig.drag) return
+      const dx = event.clientX - rig.lastX
+      const dy = event.clientY - rig.lastY
+      rig.lastX = event.clientX
+      rig.lastY = event.clientY
+      const sensitivity = cameraSettings.sensitivity
+      rig.yaw -= dx * 0.0042 * sensitivity
+      const vertical = cameraSettings.invertY ? -dy : dy
+      rig.pitch = THREE.MathUtils.clamp(
+        rig.pitch + vertical * 0.003 * sensitivity,
+        CAMERA_LIMITS.minPitch,
+        CAMERA_LIMITS.maxPitch,
+      )
+    }
+    const up = () => {
+      rig.drag = false
+    }
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault()
+      rig.distance = THREE.MathUtils.clamp(
+        rig.distance + event.deltaY * 0.012,
+        CAMERA_LIMITS.minDistance,
+        CAMERA_LIMITS.maxDistance,
+      )
+    }
+    element.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    element.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      element.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      element.removeEventListener('wheel', wheel)
+    }
+  }, [isLocal, gl, cameraSettings.sensitivity, cameraSettings.invertY])
+
+  useEffect(() => {
+    if (!isLocal || cameraResetAt === 0) return
+    const rig = cameraRig.current
+    const node = group.current
+    rig.yaw = (node?.rotation.y ?? spawn.yaw) + Math.PI
+    rig.pitch = 0.6
+    rig.distance = 10.5
+  }, [cameraResetAt, isLocal, spawn.yaw])
+
+  useEffect(() => {
+    if (!isLocal) return
+    const node = group.current
+    if (!cinematic) {
+      if (cine.current.active) {
+        cine.current.active = false
+        const persp = camera as THREE.PerspectiveCamera
+        persp.fov = 52
+        persp.updateProjectionMatrix()
+      }
+      return
+    }
+    if (!node || cinematic.key === cine.current.key) return
+    cine.current.key = cinematic.key
+    cine.current.active = true
+    cine.current.startedAt = clock.elapsedTime
+    cine.current.fromPos.copy(camera.position)
+    cine.current.fromFocus.set(node.position.x, model.focusY, node.position.z)
+  }, [cinematic, isLocal, camera, clock, model.focusY])
+
+  useEffect(() => {
+    if (isLocal) return
+    target.current.set(position.x, 0, position.z)
+    targetYaw.current = position.yaw
+  }, [isLocal, position.x, position.z, position.yaw])
+
+  useFrame((state, delta) => {
+    const node = group.current
+    if (!node) return
+    const elapsed = state.clock.elapsedTime
+    let moving = false
+    let running = false
+
+    if (isLocal) {
+      const pressed: Record<string, boolean> = cine.current.active ? {} : keys.current
+      const inputX =
+        (pressed.d || pressed.arrowright ? 1 : 0) - (pressed.a || pressed.arrowleft ? 1 : 0)
+      const inputZ =
+        (pressed.s || pressed.arrowdown ? 1 : 0) - (pressed.w || pressed.arrowup ? 1 : 0)
+      moving = inputX !== 0 || inputZ !== 0
+      running = moving && Boolean(pressed.shift)
+
+      if (moving) {
+        const forwardX = -Math.sin(cameraRig.current.yaw)
+        const forwardZ = -Math.cos(cameraRig.current.yaw)
+        const rightX = -forwardZ
+        const rightZ = forwardX
+        let dx = forwardX * -inputZ + rightX * inputX
+        let dz = forwardZ * -inputZ + rightZ * inputX
+        const length = Math.hypot(dx, dz) || 1
+        dx /= length
+        dz /= length
+        const speed = running ? RUN_SPEED : WALK_SPEED
+        const next = resolvePosition(
+          node.position.x + dx * speed * delta,
+          node.position.z + dz * speed * delta,
+        )
+        node.position.set(next.x, 0, next.z)
+        node.rotation.y = dampAngle(node.rotation.y, Math.atan2(dx, dz), 12, delta)
+      }
+
+      const cameraTarget = state.camera
+      const rigState = cameraRig.current
+      const horizontal = Math.cos(rigState.pitch) * rigState.distance
+      const dirX = Math.sin(rigState.yaw)
+      const dirZ = Math.cos(rigState.yaw)
+      const allowed = clipCameraBoom(
+        node.position.x,
+        node.position.z,
+        dirX,
+        dirZ,
+        horizontal,
+      )
+      const shrink = horizontal > 0.001 ? allowed / horizontal : 1
+      const distance = rigState.distance * shrink
+      rigState.effective = distance
+      focusPoint.set(node.position.x, model.focusY, node.position.z)
+      cameraGoal.set(
+        focusPoint.x + dirX * Math.cos(rigState.pitch) * distance,
+        focusPoint.y + Math.sin(rigState.pitch) * distance,
+        focusPoint.z + dirZ * Math.cos(rigState.pitch) * distance,
+      )
+      cameraGoal.y = Math.max(0.55, cameraGoal.y)
+      const take = cine.current
+      const persp = cameraTarget as THREE.PerspectiveCamera
+      if (take.active) {
+        const t = elapsed - take.startedAt
+        if (t >= CINEMATIC_DURATION) {
+          take.active = false
+          persp.fov = 52
+          persp.updateProjectionMatrix()
+          cameraTarget.position.copy(cameraGoal)
+          cameraTarget.lookAt(focusPoint)
+          onCinematicDone?.()
+        } else {
+          const drift = Math.sin(t * 1.3) * 0.4
+          const frontX = Math.sin(node.rotation.y + drift)
+          const frontZ = Math.cos(node.rotation.y + drift)
+          const shake =
+            cinematic && (cinematic.kind === 'hunt' || cinematic.kind === 'shot') ? 0.022 : 0
+          cinePos.set(
+            node.position.x + frontX * 3.5 + Math.sin(t * 37) * shake,
+            model.focusY + 0.55 + Math.cos(t * 29) * shake,
+            node.position.z + frontZ * 3.5 + Math.sin(t * 31) * shake,
+          )
+          cineFocus.set(node.position.x, model.focusY * 0.78, node.position.z)
+          const enter = smoothstep(t / 0.55)
+          const leave = smoothstep((t - 1.9) / 0.6)
+          if (t < 0.55) {
+            cameraTarget.position.lerpVectors(take.fromPos, cinePos, enter)
+            cineLook.lerpVectors(take.fromFocus, cineFocus, enter)
+          } else if (t < 1.9) {
+            cameraTarget.position.copy(cinePos)
+            cineLook.copy(cineFocus)
+          } else {
+            cameraTarget.position.lerpVectors(cinePos, cameraGoal, leave)
+            cineLook.lerpVectors(cineFocus, focusPoint, leave)
+          }
+          const fovOut = 1 - smoothstep((t - 1.85) / 0.55)
+          persp.fov = 52 - 3 * smoothstep(t / 0.45) * fovOut
+          persp.updateProjectionMatrix()
+          cameraTarget.lookAt(cineLook)
+        }
+      } else if (firstFrame.current) {
+        cameraTarget.position.copy(cameraGoal)
+        firstFrame.current = false
+      } else {
+        cameraTarget.position.lerp(cameraGoal, 1 - Math.pow(0.0018, delta))
+      }
+      if (!take.active) cameraTarget.lookAt(focusPoint)
+
+      if (onMove) {
+        sendClock.current += delta
+        const interval = moving ? BROADCAST_INTERVAL : 1.2
+        if (sendClock.current >= interval) {
+          sendClock.current = 0
+          onMove(node.position.x, node.position.z, node.rotation.y)
+        }
+      }
+    } else {
+      const dx = target.current.x - node.position.x
+      const dz = target.current.z - node.position.z
+      moving = Math.hypot(dx, dz) > 0.05
+      const smoothing = 1 - Math.pow(0.001, delta)
+      node.position.x += dx * smoothing
+      node.position.z += dz * smoothing
+      node.rotation.y = dampAngle(node.rotation.y, targetYaw.current, 8, delta)
+    }
+
+    const alive = player.is_alive
+    idleTime.current = moving ? 0 : idleTime.current + delta
+    if (!alive && deathAt.current === 0) deathAt.current = elapsed
+    if (alive) deathAt.current = 0
+    const deadFor = !alive && deathAt.current ? elapsed - deathAt.current : 0
+    const seated = alive && !moving && idleTime.current > SIT_AFTER
+    const nearSeat =
+      Math.hypot(node.position.x - spawn.x, node.position.z - spawn.z) < STOOL_RANGE
+    const onStool = seated && nearSeat && !wolfForm
+    if (onStool) node.rotation.y = dampAngle(node.rotation.y, spawn.yaw, 6, delta)
+    const lift = onStool ? SEAT_LIFT[kind] : 0
+    if (body.current) {
+      body.current.position.y += (lift - body.current.position.y) * (1 - Math.exp(-10 * delta))
+    }
+    if (label.current) label.current.position.y = body.current?.position.y ?? 0
+    const action: CharacterAction = !alive
+      ? 'death'
+      : seated
+        ? 'sit'
+        : moving
+          ? running
+            ? 'run'
+            : 'walk'
+          : 'idle'
+    animState.current.action = action
+    animState.current.speed = moving ? (running ? RUN_SPEED : WALK_SPEED) : 0
+    modelHidden.current = !alive && deadFor > 2.3
+    if (ghost.current) ghost.current.visible = !alive && deadFor > 1.3
+
+    if (aura.current && auraMaterial.current) {
+      aura.current.rotation.z += delta * 0.55
+      auraMaterial.current.opacity = 0.42 + Math.sin(elapsed * 2.1) * 0.14
+    }
+
+    if (import.meta.env.DEV) {
+      const debug = window as unknown as Record<string, unknown>
+      debug.__villageScene = scene
+      if (isLocal) {
+        debug.__villagePos = { x: node.position.x, z: node.position.z }
+        debug.__villageCam = {
+          yaw: cameraRig.current.yaw,
+          pitch: cameraRig.current.pitch,
+          distance: cameraRig.current.distance,
+          effective: cameraRig.current.effective,
+        }
+        debug.__villageAnim = {
+          speed: moving ? (running ? RUN_SPEED : WALK_SPEED) : 0,
+          running,
+          sitting: seated,
+          stool: onStool,
+          stoolY: Number((body.current?.position.y ?? 0).toFixed(3)),
+          dead: !alive,
+          action,
+          model: kind,
+        }
+        debug.__villageCine = {
+          active: cine.current.active,
+          kind: cinematic?.kind ?? null,
+          key: cine.current.key,
+          t: cine.current.active ? elapsed - cine.current.startedAt : 0,
+        }
+      }
+    }
+  })
+
+  const alive = player.is_alive
+  const ghostColor = '#59616a'
+
+  return (
+    <group ref={group}>
+      <group ref={body}>
+        <GltfCharacter
+          kind={kind}
+          hue={character.hue}
+          state={animState}
+          hidden={modelHidden}
+        />
+        {effect && alive && (
+          <mesh position={[0, model.focusY * 0.85, 0.22]}>
+            <sphereGeometry args={[0.07, 10, 10]} />
+            <meshStandardMaterial
+              color={effect.color}
+              emissive={effect.color}
+              emissiveIntensity={1.8}
+            />
+          </mesh>
+        )}
+
+        <group ref={ghost} visible={false}>
+          <mesh position={[0, 0.62, 0]}>
+            <coneGeometry args={[0.4, 1.15, 9]} />
+            <meshStandardMaterial
+              color={ghostColor}
+              flatShading
+              transparent
+              opacity={0.4}
+              depthWrite={false}
+            />
+          </mesh>
+          <mesh position={[0, 1.32, 0]}>
+            <sphereGeometry args={[0.17, 10, 10]} />
+            <meshStandardMaterial
+              color="#8b949e"
+              flatShading
+              transparent
+              opacity={0.38}
+              depthWrite={false}
+            />
+          </mesh>
+        </group>
+
+        {!alive && (
+          <group position={[0.5, 0, 0.1]}>
+            <mesh position={[0, 0.06, 0]} scale={[0.5, 0.16, 0.38]}>
+              <sphereGeometry args={[0.5, 8, 6]} />
+              <meshStandardMaterial color="#211c16" flatShading />
+            </mesh>
+            <mesh position={[0, 0.34, 0]}>
+              <boxGeometry args={[0.36, 0.56, 0.1]} />
+              <meshStandardMaterial color="#586069" flatShading />
+            </mesh>
+            <mesh position={[0, 0.7, 0]} rotation={[0, 0, Math.PI / 4]}>
+              <boxGeometry args={[0.12, 0.12, 0.04]} />
+              <meshStandardMaterial color="#7d8792" flatShading />
+            </mesh>
+          </group>
+        )}
+      </group>
+
+      {effect && alive && (
+        <mesh ref={aura} position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.5, 0.64, 32]} />
+          <meshBasicMaterial
+            ref={auraMaterial}
+            color={effect.color}
+            transparent
+            opacity={0.5}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
+      )}
+
+      {isLocal && cinematic && (
+        <RoleCinematicFx active kind={cinematic.kind} color={cinematic.color} />
+      )}
+
+      <group ref={label}>
+        <Html
+          position={[0, model.nameY, 0]}
+          center
+          distanceFactor={11}
+          zIndexRange={[5, 0]}
+          style={{ pointerEvents: 'none' }}
+        >
+        <div className="flex select-none flex-col items-center gap-1 whitespace-nowrap">
+          <div
+            className={`flex items-center gap-1.5 rounded-full border bg-black/70 px-2.5 py-0.5 text-[11px] backdrop-blur ${
+              isSelf ? 'border-gold/45 text-gold' : 'border-white/15 text-white/85'
+            }`}
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: character.dot }}
+            />
+            <span className="max-w-[9rem] truncate">{player.username}</span>
+            {isSelf && (
+              <span className="text-[8px] tracking-[0.16em] text-gold/80 uppercase">You</span>
+            )}
+            {player.is_bot && (
+              <span className="text-[8px] tracking-[0.16em] text-moonlight/70 uppercase">AI</span>
+            )}
+            {!alive && (
+              <span className="text-[8px] tracking-[0.16em] text-white/35 uppercase">Fell</span>
+            )}
+          </div>
+          {effect && (
+            <div
+              className="rounded-full border bg-black/60 px-2 py-0.5 text-[9px] tracking-[0.16em] uppercase backdrop-blur"
+              style={{
+                borderColor: `${effect.color}66`,
+                color: effect.color,
+              }}
+            >
+              {effect.kind === 'pack' ? 'Pack · ' : ''}
+              {effect.label}
+            </div>
+          )}
+        </div>
+        </Html>
+      </group>
+    </group>
+  )
+}

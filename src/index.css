@@ -1,0 +1,73 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --color-midnight: #101827;
+  --color-charcoal: #202a36;
+  --color-crimson: #a83246;
+  --color-gold: #d8b36a;
+  --color-moonlight: #a9c3e8;
+
+  --font-display: 'Cinzel', serif;
+  --font-body: 'Inter', sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  background: radial-gradient(ellipse at top, #1b2a44 0%, var(--color-midnight) 45%, #070b13 100%);
+  color: #e8edf7;
+  -webkit-font-smoothing: antialiased;
+}
+
+@keyframes ambience-drift {
+  0% {
+    transform: translate3d(-4%, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(4%, -2%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-4%, 0, 0) scale(1);
+  }
+}
+
+@keyframes ambience-glow {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.ambience-fog {
+  filter: blur(48px);
+  animation: ambience-drift 26s ease-in-out infinite;
+}
+
+.ambience-fog-slow {
+  animation-duration: 42s;
+  animation-direction: reverse;
+}
+
+.ambience-moon {
+  animation: ambience-glow 9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

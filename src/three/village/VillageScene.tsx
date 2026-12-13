@@ -1,0 +1,115 @@
+import { Html, PerformanceMonitor } from '@react-three/drei'
+import { Canvas } from '@react-three/fiber'
+import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
+import { Suspense, useMemo, useState } from 'react'
+import { Avatar } from './Avatar'
+import { VillageEnvironment } from './VillageProps'
+import { seatSpot } from './layout'
+import type {
+  CameraSettings,
+  VillageCinematic,
+  VillageEffect,
+  VillagePhase,
+  VillagePlayer,
+  VillagePositions,
+} from './types'
+
+type VillageSceneProps = {
+  phase: VillagePhase
+  players: VillagePlayer[]
+  effects: Record<string, VillageEffect | undefined>
+  meId: string | null
+  positions: VillagePositions
+  cameraSettings: CameraSettings
+  cameraResetAt: number
+  cinematic: VillageCinematic | null
+  onCinematicDone?: () => void
+  onMove?: (x: number, z: number, yaw: number) => void
+  wolfForm?: boolean
+}
+
+export function VillageScene({
+  phase,
+  players,
+  effects,
+  meId,
+  positions,
+  cameraSettings,
+  cameraResetAt,
+  cinematic,
+  onCinematicDone,
+  onMove,
+  wolfForm = false,
+}: VillageSceneProps) {
+  const night = phase !== 'day'
+  const [highQuality, setHighQuality] = useState(true)
+  const seats = useMemo(() => {
+    const map: Record<string, { x: number; z: number; yaw: number }> = {}
+    for (const player of players) {
+      map[player.user_id] = seatSpot(player.seat, players.length)
+    }
+    return map
+  }, [players])
+
+  return (
+    <Canvas
+      shadows
+      dpr={highQuality ? [1, 1.75] : [0.85, 1.15]}
+      camera={{ position: [0, 8.6, 11.4], fov: 52, near: 0.1, far: 220 }}
+      gl={{ antialias: true, powerPreference: 'high-performance' }}
+    >
+      <color attach="background" args={[night ? '#050811' : '#b0c2d2']} />
+      {/* React 19 drops the first drei Html root mounted inside a Canvas, so the
+          first nameplate would render blank; this hidden one takes the hit. */}
+      <Html position={[0, -1000, 0]} zIndexRange={[0, 0]} style={{ display: 'none' }}>
+        <span />
+      </Html>
+      <Suspense fallback={null}>
+        <PerformanceMonitor
+          flipflops={3}
+          onDecline={() => setHighQuality(false)}
+          onIncline={() => setHighQuality(true)}
+        >
+          <VillageEnvironment
+            night={night}
+            highQuality={highQuality}
+            seatCount={players.length}
+          />
+          {players.map((player) => {
+            const spawn = seats[player.user_id] ?? { x: 0, z: 4, yaw: Math.PI }
+            const isSelf = player.user_id === meId
+            const live = positions[player.user_id] ?? spawn
+            return (
+              <Avatar
+                key={player.user_id}
+                player={player}
+                effect={effects[player.user_id] ?? null}
+                isSelf={isSelf}
+                isLocal={isSelf}
+                spawn={spawn}
+                position={live}
+                cameraSettings={cameraSettings}
+                cameraResetAt={cameraResetAt}
+                cinematic={isSelf ? cinematic : null}
+                onCinematicDone={isSelf ? onCinematicDone : undefined}
+                onMove={isSelf ? onMove : undefined}
+                wolfForm={isSelf ? wolfForm : false}
+              />
+            )
+          })}
+        </PerformanceMonitor>
+        {highQuality && (
+          <EffectComposer multisampling={0}>
+            <Bloom
+              intensity={night ? 0.5 : 0.32}
+              luminanceThreshold={night ? 0.78 : 0.95}
+              luminanceSmoothing={0.22}
+              mipmapBlur
+            />
+            <Vignette eskil={false} offset={0.18} darkness={0.42} />
+          </EffectComposer>
+        )}
+      </Suspense>
+    </Canvas>
+  )
+}

@@ -1,0 +1,243 @@
+import { errorMessage } from './errors'
+import { supabase } from './supabase'
+
+export type GamePhase = 'role_reveal' | 'night' | 'day' | 'hunter' | 'ended'
+
+export type NightActionKind =
+  | 'kill'
+  | 'override'
+  | 'silent_kill'
+  | 'inspect'
+  | 'protect'
+  | 'heal'
+  | 'poison'
+  | 'curse'
+  | 'skip'
+
+export type GamePlayerPublic = {
+  user_id: string
+  username: string
+  is_bot: boolean
+  is_alive: boolean
+  is_confirmed: boolean
+  seat: number
+  is_host: boolean
+}
+
+export type GamePackMember = {
+  user_id: string
+  username: string
+  is_bot: boolean
+  role_key: string
+  is_alive: boolean
+}
+
+export type NightSummary = {
+  night?: number
+  deaths?: { user_id: string; username: string; role_key?: string }[]
+  saved?: string[]
+}
+
+export type PlayerReveal = {
+  user_id: string
+  username: string
+  is_bot: boolean
+  role_key: string
+  is_alive: boolean
+}
+
+export type DaySummary = {
+  day?: number
+  executed?: { user_id: string; username: string; role_key?: string } | null
+  tied?: boolean
+  extra_deaths?: { user_id: string; username: string; role_key?: string }[]
+}
+
+export type GameSettings = {
+  deck_mode: 'auto' | 'custom'
+  reveal_on_death: boolean
+  allow_abstain: boolean
+}
+
+export type GameReport = {
+  night: number
+  kind: string
+  title: string
+  body: string
+}
+
+export type GameState = {
+  game: {
+    id: string
+    room_id: string
+    room_code: string
+    room_name: string
+    status: 'role_reveal' | 'active' | 'ended'
+    phase: GamePhase
+    night_number: number
+    day_number: number
+    confirmed_count: number
+    total_players: number
+    winner_faction: string | null
+    is_practice: boolean
+    created_at: string
+  }
+  players: GamePlayerPublic[]
+  settings: GameSettings
+  me: {
+    role_key: string
+    is_alive: boolean
+    is_confirmed: boolean
+    used_heal: boolean
+    used_poison: boolean
+    used_override: boolean
+    used_silent_kill: boolean
+    used_hunter_shot: boolean
+    guardian_last_target: string | null
+    is_cursed: boolean
+  } | null
+  pack: GamePackMember[] | null
+  night: {
+    submitted: number
+    required: number
+    my_actions: { action: string; target_user_id: string | null }[]
+  }
+  day: {
+    submitted: number
+    required: number
+    my_vote: string | null
+  }
+  day_summary: DaySummary
+  reports: GameReport[]
+  summary: NightSummary
+  pending_hunter: string | null
+  reveal: PlayerReveal[] | null
+}
+
+export type ChatScope = 'table' | 'pack'
+
+export type GameMessage = {
+  id: number
+  game_id: string
+  scope: ChatScope
+  sender_id: string
+  body: string
+  created_at: string
+}
+
+function client() {
+  if (!supabase) throw new Error('supabase_not_configured')
+  return supabase
+}
+
+/** Client mirror of the SQL default_role_deck used for lobby previews. */
+export function defaultRoleDeck(players: number): string[] {
+  if (players < 4) return []
+  const wolves = Math.min(5, Math.max(1, Math.round(players / 4)))
+  const wolfPool = ['werewolf', 'alpha_wolf', 'shadow_wolf', 'corrupted_wolf', 'wolf_assassin']
+  const deck = wolfPool.slice(0, wolves)
+  if (players >= 5) deck.push('seer')
+  if (players >= 6) deck.push('guardian')
+  if (players >= 7) deck.push('hunter')
+  if (players >= 8) deck.push('alchemist')
+  if (players >= 10) deck.push('mayor')
+  if (players >= 12) deck.push('medium')
+  if (players >= 10) deck.push('jester')
+  while (deck.length < players) deck.push('villager')
+  return deck
+}
+
+export async function startGame(roomId: string): Promise<{ game_id: string; room_code: string }> {
+  const { data, error } = await client().rpc('start_game', { p_room: roomId })
+  if (error) throw error
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row?.game_id || !row?.room_code) throw new Error('start_failed')
+  return row as { game_id: string; room_code: string }
+}
+
+export async function getGameState(code: string): Promise<GameState | null> {
+  const { data, error } = await client().rpc('get_game_state', {
+    p_code: code.trim().toUpperCase(),
+  })
+  if (error) throw error
+  return (data as GameState | null) ?? null
+}
+
+export async function confirmRole(gameId: string): Promise<void> {
+  const { error } = await client().rpc('confirm_role', { p_game: gameId })
+  if (error) throw error
+}
+
+export async function submitNightAction(
+  gameId: string,
+  action: NightActionKind,
+  target: string | null,
+): Promise<void> {
+  const { error } = await client().rpc('submit_night_action', {
+    p_game: gameId,
+    p_action: action,
+    p_target: target,
+  })
+  if (error) throw error
+}
+
+export async function submitHunterShot(gameId: string, target: string | null): Promise<void> {
+  const { error } = await client().rpc('submit_hunter_shot', {
+    p_game: gameId,
+    p_target: target,
+  })
+  if (error) throw error
+}
+
+export async function submitDayVote(gameId: string, target: string | null): Promise<void> {
+  const { error } = await client().rpc('submit_day_vote', {
+    p_game: gameId,
+    p_target: target,
+  })
+  if (error) throw error
+}
+
+export async function listGameMessages(gameId: string, scope: ChatScope): Promise<GameMessage[]> {
+  const { data, error } = await client()
+    .from('game_messages')
+    .select('id, game_id, scope, sender_id, body, created_at')
+    .eq('game_id', gameId)
+    .eq('scope', scope)
+    .order('id', { ascending: true })
+    .limit(100)
+  if (error) throw error
+  return (data ?? []) as GameMessage[]
+}
+
+export async function sendGameMessage(
+  gameId: string,
+  scope: ChatScope,
+  body: string,
+): Promise<void> {
+  const { error } = await client().rpc('send_game_message', {
+    p_game: gameId,
+    p_scope: scope,
+    p_body: body,
+  })
+  if (error) throw error
+}
+
+const chatErrorMessages: Record<string, string> = {
+  invalid_message: 'Messages must be 1–500 characters.',
+  invalid_scope: 'Unknown chat channel.',
+  game_not_found: 'This match no longer exists.',
+  not_a_player: 'Only seated players can speak.',
+  dead_cannot_speak: 'The dead may read, but they cannot speak.',
+  chat_closed: 'This channel is closed right now.',
+  pack_only: 'Only the werewolf pack may write here.',
+  message_flood: 'Slow down — one message per second.',
+  not_authenticated: 'Please sign in again.',
+}
+
+export function mapChatError(error: unknown): string {
+  const message = errorMessage(error)
+  for (const [key, friendly] of Object.entries(chatErrorMessages)) {
+    if (message.includes(key)) return friendly
+  }
+  return message
+}
