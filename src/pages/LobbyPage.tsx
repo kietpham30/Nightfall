@@ -240,30 +240,45 @@ export function LobbyPage() {
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-6 pb-20">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-4xl text-white">{room.name}</h1>
-            <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-white/45">
-              <span className="rounded border border-white/12 px-2 py-0.5 font-mono tracking-[0.25em]">
+          <div className="min-w-0">
+            <p className="text-[10px] font-medium tracking-[0.35em] text-white/30 uppercase">
+              {t('Lobby', 'Phòng chờ')}
+            </p>
+            <h1 className="mt-2 truncate font-display text-3xl text-white sm:text-4xl">{room.name}</h1>
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-white/45">
+              <span className="rounded border border-white/12 bg-white/[0.03] px-2 py-0.5 font-mono tracking-[0.25em] text-white/70">
                 {room.code}
               </span>
-              <span className="uppercase tracking-wide">
+              <span className="tracking-[0.15em] text-white/40 uppercase">
                 {room.visibility === 'public' ? t('Public', 'Công khai') : t('Private', 'Riêng tư')}
               </span>
-              <span>
-                {t(
-                  `Host ${host?.profiles?.username ?? 'unknown'} · ${members.length}/${room.max_players} players · ${readyCount} ready`,
-                  `Chủ phòng ${host?.profiles?.username ?? 'không rõ'} · ${members.length}/${room.max_players} người chơi · ${readyCount} sẵn sàng`,
-                )}
-              </span>
               {room.is_locked && (
-                <span className="rounded bg-crimson/15 px-2 py-0.5 text-crimson">{t('locked', 'đã khóa')}</span>
+                <span className="rounded bg-crimson/15 px-2 py-0.5 text-[10px] tracking-[0.12em] text-crimson uppercase">
+                  {t('Locked', 'Đã khóa')}
+                </span>
               )}
-            </p>
+              <span className="flex items-center gap-1.5">
+                <span className="text-white/30">{t('Host', 'Chủ phòng')}</span>
+                <span className="text-white/70">{host?.profiles?.username ?? t('unknown', 'không rõ')}</span>
+              </span>
+              <span className="text-white/20">·</span>
+              <span>
+                {members.length}/{room.max_players} {t('players', 'người chơi')}
+              </span>
+              <span className="text-white/20">·</span>
+              <span
+                className={
+                  members.length > 0 && readyCount === members.length ? 'text-emerald-300/90' : ''
+                }
+              >
+                {readyCount} {t('ready', 'sẵn sàng')}
+              </span>
+            </div>
           </div>
           {isMember && (
             <div className="flex gap-2">
               <Button
-                variant="ghost"
+                variant={me?.is_ready ? 'ghost' : 'primary'}
                 onClick={() => void run('ready', () => setReady(room.id, !me?.is_ready))}
                 loading={busy === 'ready'}
               >
@@ -340,7 +355,12 @@ export function LobbyPage() {
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
           <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
-            <h2 className="font-display text-lg text-gold">{t('Gathered souls', 'Những linh hồn tụ họp')}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg text-gold">{t('Gathered souls', 'Những linh hồn tụ họp')}</h2>
+              <span className="text-[10px] tracking-[0.2em] text-white/30 uppercase">
+                {readyCount}/{members.length} {t('ready', 'sẵn sàng')}
+              </span>
+            </div>
 
             {members.length === 0 ? (
               <p className="mt-4 text-sm text-white/40">
@@ -371,9 +391,23 @@ export function LobbyPage() {
                             <span className="ml-1.5 text-[10px] text-white/35">{t('(you)', '(bạn)')}</span>
                           )}
                         </p>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-                          {memberIsHost && <span className="text-gold">{t('HOST', 'CHỦ PHÒNG')}</span>}
-                          <span className={member.is_ready ? 'text-emerald-400/90' : 'text-white/35'}>
+                        <p className="mt-0.5 flex items-center gap-2 text-[11px]">
+                          {memberIsHost && (
+                            <span className="tracking-[0.12em] text-gold uppercase">
+                              {t('HOST', 'CHỦ PHÒNG')}
+                            </span>
+                          )}
+                          <span
+                            className={`inline-flex items-center gap-1.5 ${
+                              member.is_ready ? 'text-emerald-400/90' : 'text-white/35'
+                            }`}
+                          >
+                            <span
+                              aria-hidden
+                              className={`h-1 w-1 rounded-full ${
+                                member.is_ready ? 'bg-emerald-400/90' : 'bg-white/30'
+                              }`}
+                            />
                             {member.is_ready ? t('Ready', 'Sẵn sàng') : t('Waiting', 'Đang chờ')}
                           </span>
                         </p>
@@ -420,7 +454,7 @@ export function LobbyPage() {
                       {joinError}
                     </p>
                   )}
-                  <Button type="submit" loading={joining} disabled={room.is_locked}>
+                  <Button type="submit" className="w-full" loading={joining} disabled={room.is_locked}>
                     {room.is_locked ? t('Room locked', 'Phòng đã khóa') : t('Join room', 'Tham gia phòng')}
                   </Button>
                 </form>
@@ -429,21 +463,33 @@ export function LobbyPage() {
               <>
                 <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
                   <h2 className="font-display text-lg text-gold">{t('Invite', 'Lời mời')}</h2>
-                  <button
-                    type="button"
-                    onClick={() => void copy(room.code, 'code')}
-                    className="mt-4 w-full rounded-lg border border-white/12 bg-white/[0.03] px-3 py-3 font-mono text-xl tracking-[0.4em] text-white transition hover:border-gold/60"
-                  >
+                  <p className="mt-1 text-[11px] leading-relaxed text-white/35">
+                    {t(
+                      'Share the code or the link — both lead to this table.',
+                      'Chia sẻ mã hoặc liên kết — cả hai đều dẫn tới bàn này.',
+                    )}
+                  </p>
+                  <div className="mt-3 rounded-xl border border-white/12 bg-black/30 px-3 py-3 text-center font-mono text-xl tracking-[0.4em] text-white">
                     {room.code}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void copy(`${window.location.origin}/rooms/${room.code}`, 'link')}
-                    className="mt-2 w-full text-xs text-white/45 transition hover:text-white"
-                  >
-                    {copied === 'link' ? t('Link copied!', 'Đã sao chép liên kết!') : t('Copy invite link', 'Sao chép liên kết mời')}
-                  </button>
-                  {copied === 'code' && <p className="mt-1 text-center text-xs text-gold">{t('Code copied!', 'Đã sao chép mã!')}</p>}
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void copy(room.code, 'code')}
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] text-white/60 transition hover:border-white/25 hover:text-white"
+                    >
+                      {copied === 'code' ? t('Code copied', 'Đã chép mã') : t('Copy code', 'Chép mã')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copy(`${window.location.origin}/rooms/${room.code}`, 'link')}
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] text-white/60 transition hover:border-white/25 hover:text-white"
+                    >
+                      {copied === 'link'
+                        ? t('Link copied', 'Đã chép liên kết')
+                        : t('Copy link', 'Chép liên kết')}
+                    </button>
+                  </div>
                 </section>
 
                 <AppearancePicker />
@@ -460,57 +506,68 @@ export function LobbyPage() {
                 {isHost && (
                   <section className="rounded-2xl border border-white/8 bg-charcoal/60 p-6 backdrop-blur">
                     <h2 className="font-display text-lg text-gold">{t('Host controls', 'Điều khiển chủ phòng')}</h2>
-                    <div className="mt-4 flex flex-col gap-2">
-                      <Button
-                        onClick={() =>
-                          void run('start', async () => {
-                            await startGame(room.id)
-                          })
-                        }
-                        loading={busy === 'start'}
-                        disabled={!canStart}
-                      >
-                        {t('Start match', 'Bắt đầu ván')}
-                      </Button>
-                      <p className="text-[11px] leading-relaxed text-white/35">
-                        {canStart
-                          ? t(
-                              'All souls are ready. The Game Master will deal the roles.',
-                              'Mọi linh hồn đã sẵn sàng. Quản trò sẽ chia vai trò.',
-                            )
-                          : setupDirty
-                            ? t('Save the match setup before starting.', 'Hãy lưu thiết lập ván trước khi bắt đầu.')
-                            : !setupReady && members.length >= 4
-                              ? t(
-                                  'The custom deck does not fit this table yet — ask the host to fix the setup.',
-                                  'Bộ bài tùy chỉnh chưa khớp với bàn này — hãy nhờ chủ phòng chỉnh lại thiết lập.',
-                                )
-                              : t(
-                                  `Need at least 4 players, all ready (${members.length}/4, ${readyCount} ready).`,
-                                  `Cần ít nhất 4 người chơi và tất cả đều sẵn sàng (${members.length}/4, ${readyCount} đã sẵn sàng).`,
-                                )}
-                      </p>
-                      <Button
-                        variant="ghost"
+                    <Button
+                      className="mt-4 w-full"
+                      onClick={() =>
+                        void run('start', async () => {
+                          await startGame(room.id)
+                        })
+                      }
+                      loading={busy === 'start'}
+                      disabled={!canStart}
+                    >
+                      {t('Start match', 'Bắt đầu ván')}
+                    </Button>
+                    <p className="mt-2 text-[11px] leading-relaxed text-white/35">
+                      {canStart
+                        ? t(
+                            'All souls are ready. The Game Master will deal the roles.',
+                            'Mọi linh hồn đã sẵn sàng. Quản trò sẽ chia vai trò.',
+                          )
+                        : setupDirty
+                          ? t('Save the match setup before starting.', 'Hãy lưu thiết lập ván trước khi bắt đầu.')
+                          : !setupReady && members.length >= 4
+                            ? t(
+                                'The custom deck does not fit this table yet — ask the host to fix the setup.',
+                                'Bộ bài tùy chỉnh chưa khớp với bàn này — hãy nhờ chủ phòng chỉnh lại thiết lập.',
+                              )
+                            : t(
+                                `Need at least 4 players, all ready (${members.length}/4, ${readyCount} ready).`,
+                                `Cần ít nhất 4 người chơi và tất cả đều sẵn sàng (${members.length}/4, ${readyCount} đã sẵn sàng).`,
+                              )}
+                    </p>
+                    <div className="mt-4 flex items-center justify-between border-t border-white/8 pt-3">
+                      <button
+                        type="button"
                         onClick={() => void run('lock', () => setRoomLock(room.id, !room.is_locked))}
-                        loading={busy === 'lock'}
+                        disabled={busy === 'lock'}
+                        className="text-[11px] text-white/50 transition hover:text-white disabled:opacity-40"
                       >
-                        {room.is_locked ? t('Unlock room', 'Mở khóa phòng') : t('Lock room', 'Khóa phòng')}
-                      </Button>
-                      <Button
-                        variant="ghost"
+                        {busy === 'lock'
+                          ? '…'
+                          : room.is_locked
+                            ? t('Unlock room', 'Mở khóa phòng')
+                            : t('Lock room', 'Khóa phòng')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy === 'close'}
                         onClick={() => {
-                          if (confirm(t('Close this room for everyone?', 'Đóng phòng này với tất cả mọi người?'))) {
+                          if (
+                            confirm(
+                              t('Close this room for everyone?', 'Đóng phòng này với tất cả mọi người?'),
+                            )
+                          ) {
                             void run('close', async () => {
                               await closeRoom(room.id)
                               navigate('/rooms')
                             })
                           }
                         }}
-                        loading={busy === 'close'}
+                        className="text-[11px] text-crimson/70 transition hover:text-crimson disabled:opacity-40"
                       >
-                        {t('Close room', 'Đóng phòng')}
-                      </Button>
+                        {busy === 'close' ? '…' : t('Close room', 'Đóng phòng')}
+                      </button>
                     </div>
                   </section>
                 )}

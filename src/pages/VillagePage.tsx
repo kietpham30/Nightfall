@@ -2132,7 +2132,7 @@ export default function VillagePage() {
 
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between gap-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="rounded-xl border border-white/10 bg-black/55 px-4 py-3 backdrop-blur">
+          <div className="rounded-xl border border-white/[0.08] bg-black/55 px-4 py-2.5 shadow-[0_18px_44px_-28px_rgba(0,0,0,0.9)] backdrop-blur-md">
             <p className="font-display text-sm tracking-[0.28em] text-gold uppercase">
               {state.game.room_name}
             </p>
@@ -2168,7 +2168,7 @@ export default function VillagePage() {
                   type="button"
                   onClick={() => void leavePractice()}
                   disabled={leaving}
-                  className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/70 backdrop-blur transition hover:border-white/35 hover:text-white disabled:opacity-50"
+                  className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-black/55 px-3.5 py-2 text-xs text-white/75 backdrop-blur-md transition hover:border-white/30 hover:text-white disabled:opacity-50"
                 >
                   {leaving ? t('Leaving…', 'Đang rời…') : t('Leave practice', 'Rời luyện tập')}
                 </button>
@@ -2180,7 +2180,7 @@ export default function VillagePage() {
                   releasePointer()
                   setEscOpen(true)
                 }}
-                className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
+                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-black/55 px-3.5 py-2 text-xs text-white/75 backdrop-blur-md transition hover:border-white/30 hover:text-white"
               >
                 {t('Menu', 'Menu')}
                 <Kbd>ESC</Kbd>
@@ -2192,7 +2192,7 @@ export default function VillagePage() {
                     releasePointer()
                     setChatOpen(true)
                   }}
-                  className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
+                  className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-black/55 px-3.5 py-2 text-xs text-white/75 backdrop-blur-md transition hover:border-white/30 hover:text-white"
                 >
                   {t('Chat', 'Trò chuyện')}
                   <Kbd>T</Kbd>
@@ -2205,7 +2205,7 @@ export default function VillagePage() {
                     releasePointer()
                     setReportsOpen(true)
                   }}
-                  className="pointer-events-auto rounded-lg border border-white/15 bg-black/50 px-4 py-2 text-xs text-white/75 backdrop-blur transition hover:border-white/35 hover:text-white"
+                  className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-black/55 px-3.5 py-2 text-xs text-white/75 backdrop-blur-md transition hover:border-white/30 hover:text-white"
                 >
                   {t('Whispers', 'Thì thầm')}
                   <Kbd>Y</Kbd>
@@ -2218,19 +2218,19 @@ export default function VillagePage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex max-w-md flex-col gap-2">
             {actionNotice && (
-              <div className="rounded-xl border border-emerald-400/35 bg-emerald-400/10 px-4 py-2 text-[11px] text-emerald-200/90 backdrop-blur">
+              <div className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-2.5 text-[11px] text-emerald-200/90 backdrop-blur-md">
                 {actionNotice}
               </div>
             )}
             {actionError && !picked && (
-              <div className="pointer-events-auto rounded-xl border border-crimson/40 bg-crimson/10 px-4 py-2 text-[11px] text-crimson backdrop-blur">
+              <div className="pointer-events-auto rounded-xl border border-crimson/35 bg-crimson/10 px-3.5 py-2.5 text-[11px] text-crimson backdrop-blur-md">
                 {actionError}
               </div>
             )}
             {state.game.phase === 'day' && dayStage === 'discussion' && (
               <div
                 data-day-ready-panel
-                className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/60 px-2.5 py-2 backdrop-blur"
+                className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-black/55 px-3 py-2 backdrop-blur-md"
               >
                 <span className="text-[11px] text-white/70">
                   {t('Council discussion', 'Hội đồng thảo luận')}
@@ -2245,7 +2245,7 @@ export default function VillagePage() {
                       data-day-ready
                       onClick={() => void markReady()}
                       disabled={actionBusy || state.day.my_ready}
-                      className="rounded-md border border-gold/50 bg-gold/10 px-2.5 py-1 text-[10px] text-gold transition hover:brightness-110 disabled:opacity-50"
+                      className="rounded-md bg-gold/[0.12] px-2.5 py-1 text-[10px] text-gold transition hover:bg-gold/[0.18] disabled:opacity-50"
                     >
                       {state.day.my_ready
                         ? t('Ready — waiting', 'Sẵn sàng — đang chờ')
@@ -2255,7 +2255,7 @@ export default function VillagePage() {
                     <button
                       type="button"
                       onClick={() => setChatOpen(true)}
-                      className="rounded-md border border-white/12 px-2.5 py-1 text-[10px] text-white/55 transition hover:border-white/30 hover:text-white"
+                      className="rounded-md bg-white/[0.04] px-2.5 py-1 text-[10px] text-white/55 transition hover:bg-white/[0.08] hover:text-white"
                     >
                       {t('Speak', 'Nói chuyện')}
                       <Kbd>T</Kbd>
@@ -2269,7 +2269,7 @@ export default function VillagePage() {
               </div>
             )}
             {activeAction && actionOptions.length > 0 && (
-              <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-black/60 px-2.5 py-2 backdrop-blur">
+              <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.08] bg-black/55 px-3 py-2 backdrop-blur-md">
                 {actionOptions.map((option, index) => {
                   const active = option.kind === activeAction.kind
                   return (
@@ -2282,10 +2282,10 @@ export default function VillagePage() {
                         setPicked(null)
                         setPairFirst(null)
                       }}
-                      className={`rounded-md border px-2.5 py-1 text-[10px] transition ${
+                      className={`rounded-md px-2.5 py-1 text-[10px] transition ${
                         active
-                          ? 'border-gold/60 bg-gold/10 text-gold'
-                          : 'border-white/12 text-white/55 hover:border-white/30 hover:text-white'
+                          ? 'bg-gold/[0.12] text-gold'
+                          : 'bg-white/[0.04] text-white/55 hover:bg-white/[0.08] hover:text-white'
                       }`}
                     >
                       {option.label}
@@ -2298,7 +2298,7 @@ export default function VillagePage() {
                     type="button"
                     onClick={() => void runAction('skip', null)}
                     disabled={actionBusy}
-                    className="rounded-md border border-white/12 px-2.5 py-1 text-[10px] text-white/45 transition hover:border-white/30 hover:text-white disabled:opacity-40"
+                    className="rounded-md bg-white/[0.03] px-2.5 py-1 text-[10px] text-white/40 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-40"
                   >
                     {t('Abstain', 'Bỏ lượt')}
                     <Kbd>0</Kbd>
@@ -2311,20 +2311,20 @@ export default function VillagePage() {
                     type="button"
                     onClick={() => void runAction('vote', null)}
                     disabled={actionBusy}
-                    className="rounded-md border border-white/12 px-2.5 py-1 text-[10px] text-white/45 transition hover:border-white/30 hover:text-white disabled:opacity-40"
+                    className="rounded-md bg-white/[0.03] px-2.5 py-1 text-[10px] text-white/40 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-40"
                   >
                     {t('Abstain', 'Bỏ phiếu trắng')}
                     <Kbd>0</Kbd>
                   </button>
                 )}
-                <span className="ml-1 text-[10px] text-white/35">
+                <span className="ml-1 text-[10px] text-white/30">
                   {dayStage === 'mayor'
                     ? t('face a candidate · left-click to elect', 'nhìn về ứng viên · nhấn chuột trái để bầu')
                     : t('move the mouse to aim · left-click to choose', 'di chuột để nhắm · nhấn chuột trái để chọn')}
                 </span>
               </div>
             )}
-            <div className="max-w-md rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-[11px] leading-relaxed text-white/55 backdrop-blur">
+            <div className="max-w-md rounded-xl border border-white/[0.08] bg-black/55 px-3.5 py-2.5 text-[11px] leading-relaxed text-white/55 backdrop-blur-md">
               {locked ? (
                 state.game.phase === 'night' ? (
                   <p>
@@ -2458,7 +2458,7 @@ export default function VillagePage() {
             {isWolfViewer && state.game.phase === 'night' && packVoterIds.length > 0 && (
               <div
                 data-pack-consensus
-                className="pointer-events-auto max-w-md rounded-xl border border-crimson/30 bg-black/55 px-4 py-3 text-[11px] text-white/60 backdrop-blur"
+                className="pointer-events-auto max-w-md rounded-xl border border-crimson/25 bg-black/55 px-3.5 py-2.5 text-[11px] text-white/60 backdrop-blur-md"
               >
                 <p className="text-[10px] tracking-[0.2em] text-crimson/80 uppercase">
                   {t('Pack hunt', 'Bầy sói săn đêm')}
@@ -2497,7 +2497,7 @@ export default function VillagePage() {
                 releasePointer()
                 setRoleOpen(true)
               }}
-              className="pointer-events-auto w-full max-w-[280px] cursor-pointer rounded-xl border bg-black/60 px-4 py-3 text-left backdrop-blur transition hover:bg-black/70 sm:w-auto"
+              className="pointer-events-auto w-full max-w-[280px] cursor-pointer rounded-xl border bg-black/55 px-3.5 py-2.5 text-left shadow-[0_18px_44px_-28px_rgba(0,0,0,0.9)] backdrop-blur-md transition hover:bg-black/70 sm:w-auto"
               style={{ borderColor: `${myFaction?.color ?? '#d8b36a'}55` }}
             >
               <p className="text-[10px] tracking-[0.2em] text-white/35 uppercase">

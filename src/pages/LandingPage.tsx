@@ -57,14 +57,20 @@ export function LandingPage() {
     <div className="relative flex min-h-full flex-col overflow-hidden">
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <div
-          className="ambience-moon absolute -top-8 -right-8 h-24 w-24 rounded-full opacity-70 sm:top-[4rem] sm:right-[14%] sm:h-36 sm:w-36 sm:opacity-80"
-          style={{
-            background:
-              'radial-gradient(circle at 36% 32%, #fdfaf1 0%, #f0e6cc 30%, #d9c9a3 58%, rgba(217,201,163,0) 74%)',
-            boxShadow:
-              '0 0 140px 36px rgba(216,179,106,0.12), inset -18px -14px 44px rgba(16,24,39,0.32)',
-          }}
-        />
+          aria-hidden
+          className="pointer-events-none absolute top-12 -right-5 h-24 w-24 sm:top-[2.75rem] sm:right-[12%] sm:h-48 sm:w-48"
+        >
+          <img
+            src="/images/moon.png"
+            alt=""
+            draggable={false}
+            className="h-full w-full select-none mix-blend-screen brightness-[0.96]"
+            style={{
+              maskImage: 'radial-gradient(circle, #000 37%, transparent 49%)',
+              WebkitMaskImage: 'radial-gradient(circle, #000 37%, transparent 49%)',
+            }}
+          />
+        </div>
         <div className="ambience-fog absolute -left-1/4 top-[36%] h-64 w-[150%] rounded-full bg-[radial-gradient(closest-side,rgba(169,195,232,0.10),transparent)]" />
         <div className="ambience-fog ambience-fog-slow absolute -right-1/4 bottom-[-4rem] h-72 w-[140%] rounded-full bg-[radial-gradient(closest-side,rgba(169,195,232,0.08),transparent)]" />
         <div

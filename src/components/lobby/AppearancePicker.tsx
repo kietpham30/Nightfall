@@ -102,7 +102,7 @@ export function AppearancePicker({ onSaved }: { onSaved?: (choice: CharacterChoi
         )}
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-3 gap-1.5">
         {CHARACTER_CHOICES.map((kind) => {
           const active = kind === selected
           return (
@@ -112,22 +112,22 @@ export function AppearancePicker({ onSaved }: { onSaved?: (choice: CharacterChoi
               aria-pressed={active}
               disabled={busy}
               onClick={() => void choose(kind)}
-              className={`rounded-lg border px-2 py-2 text-center transition disabled:cursor-wait ${
+              className={`rounded-lg border px-2 py-2.5 text-center transition disabled:cursor-wait ${
                 active
                   ? 'border-gold/55 bg-gold/[0.09] text-gold'
                   : 'border-white/10 bg-white/[0.03] text-white/70 hover:border-white/25 hover:text-white'
               }`}
             >
-              <span className="font-display text-sm">
+              <span className="font-display text-[13px] tracking-wide">
                 {t(CHARACTER_MODELS[kind].label, CHARACTER_MODELS[kind].labelVi)}
-              </span>
-              <span className="mt-0.5 block text-[10px] leading-snug text-white/40">
-                {t(BLURBS[kind][0], BLURBS[kind][1])}
               </span>
             </button>
           )
         })}
       </div>
+      <p className="mt-2 min-h-[2rem] text-[11px] leading-relaxed text-white/45">
+        {t(BLURBS[selected][0], BLURBS[selected][1])}
+      </p>
 
       {error && (
         <p
